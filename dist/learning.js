@@ -1,12 +1,12 @@
 export const games = [
-  {title:'乘法城堡', icon:'multiply', desc:'选出正确的积，带小飞船收集星星。', levels:['九九乘法表','十九乘法表','九九九乘法表'], ranges:['1～9 相乘','1～19 相乘','1～99 相乘']},
+  {title:'乘法风车', icon:'multiply', desc:'选出正确的积，带小飞船收集星星。', levels:['九九乘法表','十九乘法表','九九九乘法表'], ranges:['1～9 相乘','1～19 相乘','1～99 相乘']},
   {title:'记忆小屋', icon:'cards', desc:'翻开两张相同的图案，让它们成为伙伴。', levels:['初识','专注','大师'], ranges:['3 对卡片','6 对卡片','8 对卡片']},
   {title:'规律星台', icon:'planet', desc:'观察数字的变化，找出藏起来的下一项。', levels:['等差数列','交替变化','倍数规律'], ranges:['每次加相同的数','轮流加两个数','乘法与加法']},
   {title:'速算遗迹', icon:'bolt', desc:'算出结果，穿过沙漠里的古老遗迹。', levels:['加减入门','进退位','混合运算'], ranges:['20 以内','100 以内','先乘除后加减']}
 ]
 export const people = [
-  {name:'小宇',age:8,theme:'云朵冒险家',map:'晴空群岛'},
-  {name:'星月',age:12,theme:'星空探索家',map:'极光群岛'}
+  {name:'伊泽',age:8,theme:'云朵冒险家',map:'晴空群岛'},
+  {name:'麦琪',age:12,theme:'星空探索家',map:'极光群岛'}
 ]
 export const prizes = [
   {title:'选一次睡前故事',cost:10,icon:'book'},

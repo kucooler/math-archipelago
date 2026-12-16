@@ -12,15 +12,12 @@ button svg,button img{pointer-events:none}
 .ico,.pic{width:1.4em;height:1.4em;flex:none;vertical-align:middle}
 .star{width:1.6em;height:1.6em;filter:drop-shadow(0 2px 1px #ff950847)}
 [hidden]{display:none!important}
-#app,#map,#play,#mapArt,#sky,#scene,#spots{position:absolute;inset:0;overflow:hidden}
+#app,#map,#play,#skyLight,#sky,#scene,#spots{position:absolute;inset:0;overflow:hidden}
 #app{height:100vh;height:100dvh;isolation:isolate}
-#mapArt{background:url(art/day.webp) center/100% 100% no-repeat}
 .night{--accent:#8054e6;--deep:#5226b6;--pale:#f2efff;--ink:#382c69;--muted:#665b90;color:var(--ink);background:#342c77}
-.night #mapArt{background-image:url(art/night.webp)}
 #sky{opacity:0;background:radial-gradient(ellipse at 50% 40%,#43d1ffab,#1381e3ae 72%),linear-gradient(#57c2ff,#e2fdff);transition:opacity .35s}
 .night #sky{background:radial-gradient(ellipse at 50% 65%,#6046c9,#141558)}
 .playing #sky{opacity:.76}
-.playing #mapArt{filter:blur(8px);transform:scale(1.04)}
 #scene{pointer-events:none}
 #scene canvas{display:block;width:100%;height:100%}
 #map{user-select:none}
@@ -45,7 +42,6 @@ h1 img{width:100%;filter:drop-shadow(0 5px 4px #05388238)}
 .parent .ico{color:#438cf2}
 #spots{z-index:1;pointer-events:none}
 .spot{position:absolute;left:var(--x);top:var(--y);translate:-50% -50%;pointer-events:auto;display:flex;flex-direction:column;gap:0;font-size:clamp(16px,min(1.55vw,2.45vh),27px);font-weight:900;-webkit-text-stroke:.035em;letter-spacing:.035em;white-space:nowrap;filter:drop-shadow(0 6px 4px #19296555)}
-.spot::before{content:"";position:absolute;bottom:62%;width:max(100%,17vw);height:21vh;z-index:-1}
 .spot>span{display:flex;align-items:center;gap:.45em;height:2.7em;padding:0 .92em .13em .35em;background:linear-gradient(white,#fffdf1);border:3px solid white;border-radius:99px;box-shadow:0 4px 0 var(--shade),inset 0 -4px #dce7fa}
 .spot i{border-radius:50%;color:white;display:grid;place-items:center;box-shadow:inset 0 -3px #172a6638,inset 0 2px #ffffff55;background:var(--tone);width:1.8em;height:1.8em}
 .spot i .ico{width:1.24em}
@@ -185,20 +181,16 @@ summary{font-weight:800;cursor:pointer}
   #dock button{font-size:15px;height:50px;padding-right:13px}
 }
 @media(min-aspect-ratio:2/1){
-  #mapArt{background-size:100% 110%;background-position:center 42%}
   .spot.g0{--y:67%}.spot.g1{--y:64%}.spot.g3{--y:88%}
   #dock{bottom:2.8%}
   .playHud .pill,.playHud .circle{height:40px;font-size:15px}
   .prompt{padding-block:6px 10px}
 }
 @media(max-aspect-ratio:6/5){
-  #mapArt{background-image:url(art/day-small.webp)}
-  .night #mapArt{background-image:url(art/night-small.webp)}
   .spot.g0{--x:61%;--y:61.6%}
   .spot.g1{--x:24%;--y:41.4%}
   .spot.g2{--x:75%;--y:30.4%}
   .spot.g3{--x:35%;--y:83.2%}
-  .spot::before{height:12vh;width:max(100%,24vw)}
   h1{width:min(28vw,23vh);top:2%}
   #dock{bottom:max(2.6%,env(safe-area-inset-bottom))}
   .choices{width:92%}
@@ -211,7 +203,6 @@ summary{font-weight:800;cursor:pointer}
   .prompt{min-width:min(78vw,420px)}
 }
 @media(max-aspect-ratio:6/5) and (min-aspect-ratio:3/4){
-  #mapArt{background-size:86% 100%;background-color:#73d5ff;mask-image:linear-gradient(90deg,transparent 7%,black 13%,black 87%,transparent 93%)}
   .night #app{background:#232685}
   #app{background:linear-gradient(#33b9ff,#b2edff 60%,#f5faff)}
   .spot.g1{--x:28%}.spot.g2{--x:72%}
@@ -294,4 +285,116 @@ summary{font-weight:800;cursor:pointer}
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation:none!important;transition:none!important}
+}
+
+/* Orbitable island map and castle */
+#skyLight{background:
+  radial-gradient(ellipse at 28% 5%,#fffee085,transparent 31%),
+  radial-gradient(ellipse at 65% 76%,#fbffffb8,transparent 50%),
+  linear-gradient(#1994f3 0,#56caff 30%,#9be8ff 63%,#b8defc 91%,#9acaff)}
+.night #skyLight{background:
+  radial-gradient(ellipse at 78% 36%,#4cfff86b,transparent 33%),
+  radial-gradient(ellipse at 32% 68%,#ff7fee66,transparent 46%),
+  linear-gradient(170deg,#121445 0,#343095 42%,#8674ec 77%,#454298)}
+#skyLight::after{content:'';position:absolute;inset:0;background:
+  radial-gradient(circle at 20px 43px,#ffffffba 0 1px,transparent 2px) 0 0/125px 191px,
+  radial-gradient(circle at 60px 26px,#ffffe1e6 0 1px,transparent 2.5px) 0 0/224px 145px;
+  mask-image:linear-gradient(#fff,transparent 96%)}
+.night #skyLight::before{content:'';position:absolute;inset:0;background:
+  radial-gradient(circle at 11px 60px,#fff 0 .6px,transparent 1.4px) 0 0/99px 119px,
+  radial-gradient(circle at 9px 22px,#ffdc8b 0 1px,transparent 1.6px) 0 0/85px 73px}
+#scene{pointer-events:auto;cursor:grab}
+#scene.indoors{animation:enterHall .44s ease-in-out}
+@keyframes enterHall{from{filter:brightness(1.65)}to{filter:brightness(1)}}
+#map{pointer-events:none}
+#map button,#explore .closet{pointer-events:auto}
+#spots .spot::before{content:none}
+#spots .spot{font-size:clamp(16px,min(1.44vw,2.37vh),25px)}
+#spots .g4{--x:21%;--y:78%;--tone:#2d86fa;--shade:#1953aa}
+#spots .g0{font-size:clamp(19px,min(1.89vw,2.93vh),34px)}
+#spots .castlePin>span{gap:.35em;padding-inline:.76em .9em}
+.castlePin .ico{width:1.27em;filter:drop-shadow(0 2px 0 #d47918)}
+#viewTools{position:absolute;right:2.2%;top:54%;translate:0 -50%;display:grid;gap:10px;z-index:3}
+#viewTools button{height:clamp(38px,5.2vh,54px);font-size:16px}
+#viewTools button:hover{transform:scale(1.06)}
+#viewTools button:first-child svg{width:1.56em;height:1.56em}
+#viewTools button:first-child svg path{stroke-width:2.1px}
+#explore{position:absolute;inset:0;z-index:2}
+.gesture{position:absolute;white-space:nowrap;left:50%;translate:-50%;bottom:14.5%;padding:5px 15px;background:#15509675;color:#fff;font-weight:750;border-radius:99px;font-size:14px;text-shadow:0 1px 2px #12409855}
+.night .gesture,.castle .gesture{background:#162362a1}
+#map:not(.overview) h1{display:none}
+.back{position:absolute;left:3%;bottom:max(4%,env(safe-area-inset-bottom))}
+.near .activity{display:flex;align-items:center;gap:14px;position:absolute;left:50%;translate:-50%;bottom:max(4%,env(safe-area-inset-bottom));white-space:nowrap}
+.activity .primary{font-size:clamp(17px,1.75vw,26px);padding:12px 24px;background:linear-gradient(#ffc826,#ff920f);border:3px solid white;border-radius:99px;box-shadow:0 4px #c16b06,0 8px 14px #55493636;text-shadow:0 1px 3px #ca6606}
+.activity .primary svg{width:1.07em}
+.castle #viewTools{right:auto;left:3%;top:51%}
+.castle .gesture{left:37%;bottom:5%}
+.closet{position:absolute;right:4%;width:clamp(276px,27vw,355px);top:53%;transform:translateY(-50%);padding:18px 21px;max-height:77%;overflow:auto;background:linear-gradient(#eef8ff,#fff);border:4px solid white;border-radius:29px;box-shadow:var(--shadow),inset 0 -5px #cde5ff}
+.closet h2{font-size:1.36rem;justify-content:center;margin-bottom:12px}
+.looks{display:grid;gap:9px}
+.looks button{display:flex;border:2px solid #dfebfa;background:white;padding:8px;border-radius:17px;justify-content:flex-start;gap:10px;min-width:0}
+.looks i{background:var(--cloth);border-radius:12px;box-shadow:inset 0 -4px #00000013;color:#fff;display:grid;place-items:center;width:37px;height:37px;flex-shrink:0}
+.looks i .ico{width:23px;height:23px}
+.looks small{margin-left:auto;color:var(--muted);font-size:.86rem}
+.looks .chosen{border-color:var(--accent);background:var(--pale);color:var(--deep)}
+.worn{display:flex;gap:6px;align-items:center;justify-content:center;margin:17px 0 5px;color:#128565;font-weight:800}
+.closet .wide{font-size:1rem}
+.mathFeedback{gap:13px;align-items:center}
+.mathFeedback .advance{flex-shrink:0}
+#solution:has(.explain),#solution:has(.helper){max-width:calc(100% - 110px)}
+.mathFeedback .explain{display:block;padding:12px 20px 16px}
+.mathFeedback .explain p{overflow-wrap:anywhere}
+.mathFeedback .helper{text-align:left}
+@media(max-aspect-ratio:1.15/1),(max-width:730px){
+  .castle .closet{inset:auto auto max(2%,env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);width:min(95%,540px);border-radius:23px;padding:10px 10px 13px}
+  .looks{display:flex;gap:4px}
+  .looks button{flex:1;flex-direction:column;gap:3px;padding:5px 0;border-radius:14px}
+  .looks b{font-size:clamp(12px,3.18vw,16px);white-space:nowrap}
+  .looks i{width:29px;height:29px;border-radius:50%}
+  .looks i .ico{width:19px;height:19px}
+  .looks small{margin:0;font-size:12px;height:19px}
+  .closet h2{font-size:1.07rem;margin-bottom:6px}
+  .closet .wide,.worn{margin:8px 0 0;min-height:32px;font-size:14px;padding:4px}
+  .castle .back,.near .back{bottom:auto;top:max(2%,env(safe-area-inset-top));left:50%;translate:-50%;height:39px;font-size:14px}
+  .back .ico{display:none}
+  .castle .gesture{display:none}
+  .castle #viewTools{left:2%;top:42%}
+  .near #viewTools{top:30%}
+  #viewTools{gap:6px;right:1.2%}
+  #viewTools button{height:35px;width:35px;font-size:13px}
+  .overview #viewTools{top:auto;bottom:max(13%,env(safe-area-inset-bottom));right:50%;translate:50% 0;display:flex;gap:10px}
+  .overview .gesture{display:none}
+  .near .gesture{bottom:16%}
+  .near .activity{gap:8px}
+  .near .primary{font-size:16px;padding:9px 15px}
+  .near .activity .pill{font-size:15px}
+}
+@media(max-width:700px) and (max-aspect-ratio:1.15/1){
+  #spots .spot{font-size:clamp(13px,3.45vw,17px)}
+  #spots .g0{font-size:clamp(17px,4.35vw,21px)}
+  #spots .spot>span{padding-right:.67em;gap:.31em}
+  #spots .g0>span{padding-right:.85em}
+  .mathFeedback{width:94%;gap:8px}
+  .mathFeedback .explain,.mathFeedback .helper{padding:12px 11px 15px;font-size:.92rem}
+  .mathFeedback .advance{padding-inline:14px}
+  .mathFeedback .explain p{font-size:.91rem}
+  #solution:has(.explain),#solution:has(.helper){max-width:calc(100% - 103px)}
+}
+@media(min-aspect-ratio:1.15/1) and (max-height:620px){
+  #spots .spot{font-size:clamp(12px,3.25vh,16px)}
+  #spots .g0{font-size:clamp(15px,4vh,19px)}
+  .gesture{bottom:17%;font-size:12px;padding:3px 10px}
+  #viewTools{gap:6px;top:55%}
+  #viewTools button{width:33px;height:33px;font-size:13px}
+  .closet{padding:12px}
+  .closet h2{font-size:16px}
+  .looks button{padding:4px 8px;gap:6px;font-size:14px}
+  .looks i{height:26px;width:26px}
+  .looks i .ico{height:18px;width:18px}
+  .looks{gap:5px}
+  .closet .wide,.worn{margin-top:8px;font-size:14px;min-height:30px;padding:4px}
+  .activity .primary{padding:7px 16px}
+  .mathFeedback .advance{min-height:34px;padding:6px 16px}
+  .mathFeedback{width:90vw}
+  .mathFeedback .explain,.mathFeedback .helper{white-space:normal;padding:5px 13px 8px}
 }

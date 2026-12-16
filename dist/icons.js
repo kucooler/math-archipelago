@@ -1,4 +1,9 @@
 const paths={
+  castle:'<path d="M3 21V8h5v4h8V8h5v13H3Zm6 0v-5q3-4 6 0v5M2 8l3-6 4 6m6 0 4-6 3 6M12 11V3l3 1-3 2"/>',
+  home:'<path d="M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7"/>',
+  focus:'<circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',
+  turn:'<path d="M11 7c5 0 10 2 10 5s-5 5-10 5-9-2-9-5q0-2 3-3M10 4 7 7l3 3"/>',
+  minus:'<path d="M5 12h14" stroke-width="3"/>',
   time:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   sound:'<path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
   mute:'<path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 6 6m0-6-6 6"/>',

@@ -1,3 +1,4 @@
+import {createJourney} from './journey.js'
 import * as T from './three.min.js'
 
 const tau=2*Math.PI
@@ -117,10 +118,12 @@ export function createWorld(host){
     renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'})
   }catch{
     document.body.classList.add('flat')
-    return {show(){},choose(){},flip(){},freeze(){}}
+    const tour=createJourney(host,null)
+    return {tour,show(mode='map'){tour.setActive(mode==='map')},choose(){},flip(){},freeze(){}}
   }
   renderer.setPixelRatio(Math.min(1.75,window.devicePixelRatio||1))
   host.appendChild(renderer.domElement)
+  const tour=createJourney(host,renderer)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,100)
   camera.position.z=10
   const light=new T.DirectionalLight(0xfff3cd,2.2)
@@ -164,6 +167,7 @@ export function createWorld(host){
   function show(next='map',night=false,buttons=[],deck=[]){
     dispose(stage);dispose(confetti)
     mode=next;hover=-1;travel=null;paused=false
+    tour.setActive(mode==='map')
     player=mode==='quiz'?explorer(stage,night):null
     elements=Array.from(buttons)
     models=elements.map((el,i)=>{
@@ -198,7 +202,7 @@ export function createWorld(host){
   }
   function frame(now){
     requestAnimationFrame(frame)
-    if(document.hidden||paused||now-last<(mode==='map'?40:24))return
+    if(mode==='map'||document.hidden||paused||now-last<24)return
     const dt=Math.min(.06,(now-last)/1000), t=reduce?0:now/1000
     last=now
     particles.children.forEach(({userData:d,position,material,scale},i)=>{
@@ -244,5 +248,5 @@ export function createWorld(host){
   }
   show()
   requestAnimationFrame(frame)
-  return {show,choose,flip,freeze(value){paused=value}}
+  return {tour,show,choose,flip,freeze(value){paused=value}}
 }

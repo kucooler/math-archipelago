@@ -1,3 +1,4 @@
+import {outfits,wardrobe,equip} from './wardrobe.js'
 import {games,people,missions,questions,shuffle,options,fresh,rollover,remaining,winStars,claim,mark,order,decide,hashPin} from './learning.js'
 import {createWorld,symbols} from './world.js'
 import {ico,pic} from './icons.js'
@@ -62,6 +63,55 @@ function updateClock(){
     el.parentElement.classList.toggle('low',ms<=60000)
   })
 }
+const castleId=4
+let locationId=-1,preview=0
+function go(id){
+  locationId=id
+  preview=wardrobe(profile()).look
+  renderHome()
+}
+function navigation(){
+  const p=wardrobe(profile()),home=locationId===-1,inside=locationId===castleId
+  map.className=home?'overview':inside?'castle':'near'
+  $('#dock').hidden=!home
+  $('#spots').innerHTML=home?games.map((g,i)=>btn('visit','<span><i>'+ico(g.icon)+'</i>'+g.title+'</span>','spot g'+(i||4),i)).join('')+
+    btn('visit','<span>'+ico('castle')+'星趣城堡</span>','spot g0 castlePin',castleId):''
+  $('#viewTools').innerHTML=circle('spin','turn','旋转视角')+circle('closer','plus','拉近')+circle('farther','minus','拉远')+circle('center','focus','重置视角')
+  const back=btn('map',ico('home')+'返回地图','pill back')
+  const tips='<span class="gesture">拖动旋转 · 滚轮或双指缩放</span>'
+  let content=''
+  if(home)content=tips
+  else if(inside){
+    const selected=outfits[preview],owned=p.owned.includes(preview),need=selected.cost-p.stars
+    content=back+'<section class="closet"><h2>'+kid().name+'的衣橱</h2><div class="looks">'+
+      outfits.map((o,i)=>btn('tryOn','<i style="--cloth:'+o.color+'">'+ico(['star','tent','planet','castle','bolt'][i])+'</i><b>'+o.title+'</b><small>'+(p.look===i?'已穿戴':p.owned.includes(i)?'已拥有':money(o.cost))+'</small>',(preview===i?'chosen':''),i)).join('')+'</div>'+
+      (p.look===preview?'<p class="worn">'+ico('check')+' 正在穿戴 · '+selected.title+'</p>':owned?btn('wear','穿上这套','primary wide'):
+      need>0?btn('earn','还差 '+need+' 颗星星，去挑战','primary wide'):btn('buy','用 '+selected.cost+' 颗星星解锁','primary wide'))+'</section>'+tips
+  }else{
+    const current=games[locationId]
+    content=back+'<div class="islandPlay"><div class="activity">'+btn('game',ico('play')+'开始'+current.title,'primary',locationId)+
+      btn('activities','切换玩法','pill')+'</div></div>'+tips
+  }
+  $('#explore').innerHTML=content
+  world.tour.visit(locationId,data.current,preview)
+}
+function activities(){
+  modal('activities','选择玩法','<div class="levels">'+games.map((g,i)=>btn('game','<b class="prize p'+i+'">'+ico(g.icon)+'</b><span><strong>'+g.title+'</strong><small>'+g.desc+'</small></span>',locationId===i?'chosen':'',i)).join('')+'</div>')
+}
+function wear(){
+  const p=profile()
+  if(!equip(p,preview))return notify('星星还不够，先去完成挑战吧')
+  save()
+  if(panel.open)dismiss()
+  else renderHome()
+  sound('win');notify('已穿戴 · '+outfits[preview].title)
+}
+function purchase(){
+  const item=outfits[preview]
+  modal('purchase','解锁装扮',note('为'+kid().name+'花费 '+item.cost+' 颗星星解锁「'+item.title+'」？解锁后可以随时换穿。')+
+    '<div class="actions">'+btn('close','再想想','soft')+btn('wear','确认解锁','primary')+'</div>')
+}
+
 function renderHome(){
   const p=profile()
   data.profiles.forEach(rollover)
@@ -75,9 +125,9 @@ function renderHome(){
   $('.profile').setAttribute('aria-label','切换角色，当前为'+kid().name+'，'+kid().age+'岁')
   $('.balance').setAttribute('aria-label','可用星星 '+p.stars+'，打开星星商店')
   $('.parent').setAttribute('aria-label','家长中心')
-  $('#spots').innerHTML=games.map((g,i)=>btn('game','<span>'+(i?'<i>'+ico(g.icon)+'</i>':'')+g.title+(i?'':'<i>'+ico('play')+'</i>')+'</span>','spot g'+i,i)).join('')
   const hasClaim=missions.some((m,i)=>p.day[m.field]>=m.need&&!p.day.claimed.includes(i))
   $('#dock').innerHTML=['今日任务','成长记录','错题本','星星商店'].map((s,i)=>btn(['missions','progress','mistakes','shop'][i],pic(i+2)+s,i===0&&hasClaim?'dot':'')).join('')
+  navigation()
   updateClock()
 }
 function dismiss(){
@@ -101,6 +151,7 @@ function profiles(){
 }
 function switchTo(n){
   data.current=n
+  locationId=-1;preview=wardrobe(profile()).look
   save();dismiss()
   notify('欢迎来到'+kid().map+'！')
 }
@@ -127,7 +178,7 @@ function mistakes(){
   modal('mistakes',pic(4)+'错题本 · '+p.wrong.length+' 题',p.wrong.length?note('重练答对后，这道题就会从错题本里移除。')+
     btn('review','重练前 '+Math.min(p.wrong.length,5)+' 题','primary wide')+
     p.wrong.map((q,i)=>'<div class="row"><div><small>'+games[q.game].title+'</small><strong>'+esc(q.expr)+(q.game===2?'，?':' = ?')+'</strong></div>'+btn('retry','练一练','soft compact',i)+'</div>').join(''):
-    '<div class="empty">'+pic(4)+'<h3>暂时没有错题</h3>'+note('答错的数学题会自动收在这里，随时都能回来练习。')+'</div>'+btn('game','去乘法城堡','primary wide',0))
+    '<div class="empty">'+pic(4)+'<h3>暂时没有错题</h3>'+note('答错的数学题会自动收在这里，随时都能回来练习。')+'</div>'+btn('game','去乘法风车','primary wide',0))
 }
 function orders(p,manage=false){
   const list=manage?p.orders.filter(o=>!o.state):p.orders
@@ -224,7 +275,7 @@ function start(review=null){
   active={game:review?-1:selected,level:review?0:level,title:review?'错题重练':games[selected].title,
     deck:memory?shuffle(Array.from({length:count*2},(_,i)=>i%count)):null,
     list:memory?[]:review?review.map(q=>({...q,choices:options(q.value)})):questions(selected,level),
-    pos:0,correct:0,opened:[],matched:[],moves:0,gain:0,answered:false,paused:false}
+    pos:0,correct:0,skipped:0,opened:[],matched:[],moves:0,gain:0,answered:false,paused:false}
   dismiss()
   document.body.classList.add('playing')
   map.hidden=true;play.hidden=false
@@ -247,7 +298,8 @@ function draw(){
     const q=a.list[a.pos]
     play.innerHTML=hud+'<div class="prompt">'+progress+'<h2 class="'+(q.game===2?'sequence':'')+'">'+esc(q.expr)+(q.game===2?'，?':' = ?')+'</h2></div>'+
       '<div class="choices">'+q.choices.map((x,i)=>btn('answer',x,'answer '+(x>999?'digits4':x>99?'digits3':''),i)).join('')+'</div>'+
-      '<div class="feedback" aria-live="polite">'+btn('hint',ico('hint')+'想一想','pill hint')+'</div>'
+      '<div class="feedback mathFeedback"><div id="solution" aria-live="polite">'+btn('hint',ico('hint')+'想一想','pill hint')+'</div>'+
+      btn('next',a.pos===a.list.length-1?'结束本轮':'下一题','primary advance')+'</div>'
     world.show('quiz',!!data.current,play.querySelectorAll('.answer'))
   }
   updateClock()
@@ -268,9 +320,9 @@ function answer(i){
   })
   world.choose(i,right)
   const title=ok?'答对了！':'再看一遍，正确答案是 '+q.value
-  $('.feedback').innerHTML='<div class="explain"><div><strong class="'+(ok?'good':'error')+'">'+title+'</strong><p>'+esc(q.why)+'</p></div>'+
-    btn('next',a.pos===a.list.length-1?'看成绩':'下一题','primary')+'</div>'
-  $('.feedback button').focus({preventScroll:true})
+  $('#solution').innerHTML='<div class="explain"><div><strong class="'+(ok?'good':'error')+'">'+title+'</strong><p>'+esc(q.why)+'</p></div></div>'
+  $('.advance').textContent=a.pos===a.list.length-1?'看成绩':'下一题'
+  $('.advance').focus({preventScroll:true})
 }
 function earn(n){
   winStars(profile(),n)
@@ -313,6 +365,7 @@ function flip(i){
 }
 function clean(){
   clearTimeout(flipTimeout)
+  locationId=-1;preview=wardrobe(profile()).look
   active=null;world.show()
   play.innerHTML=''
   dismiss()
@@ -320,15 +373,22 @@ function clean(){
 function finish(){
   if(!active||!tick())return
   const a=active,p=profile()
-  p.rounds++;p.day.rounds++
+  if(!a.deck&&a.skipped===a.list.length){
+    save();clean()
+    notify('本轮全部跳过，没有计入学习记录')
+    return
+  }
+  p.rounds++
+  if(!a.skipped)p.day.rounds++
   if(a.deck)p.day.memory++
-  const score=a.deck?a.moves+' 次翻牌':a.correct+' / '+a.list.length+' 答对'
+  const score=a.deck?a.moves+' 次翻牌':a.correct+' / '+(a.list.length-a.skipped)+' 答对'+(a.skipped?' · 跳过 '+a.skipped:'')
   p.history.unshift({at:Date.now(),title:a.title+(a.game>=0?' · '+games[a.game].levels[a.level]:''),score,reward:a.gain})
   p.history.length=Math.min(40,p.history.length)
   save();clean();sound('win')
   const perfect=a.deck||a.correct===a.list.length
-  modal('results',perfect?'挑战成功！':'完成挑战！','<div class="empty">'+pic(3)+'<h3>'+a.title+' · '+score+'</h3><p>本轮获得 '+money(a.gain)+' 颗星星</p>'+note(perfect?'做得好！记得在今日任务里领取奖励。':'错题已经收好，试试用新方法再算一次。')+'</div>'+
-    '<div class="actions">'+btn('close','返回地图','soft')+(!perfect?btn('mistakes','复习错题','primary'):a.game===-1?btn('missions','今日任务','primary'):btn('game','再来一轮','primary',a.game))+'</div>')
+  const missed=!a.deck&&a.correct+a.skipped<a.list.length
+  modal('results',perfect?'挑战成功！':'完成挑战！','<div class="empty">'+pic(3)+'<h3>'+a.title+' · '+score+'</h3><p>本轮获得 '+money(a.gain)+' 颗星星</p>'+note(missed?'错题已经收好，试试用新方法再算一次。':a.skipped?'跳过的题目不计入正确率，全部作答可完成整轮任务。':'做得好！记得在今日任务里领取奖励。')+'</div>'+
+    '<div class="actions">'+btn('close','返回地图','soft')+(missed?btn('mistakes','复习错题','primary'):a.game===-1?btn('missions','今日任务','primary'):btn('game','再来一轮','primary',a.game))+'</div>')
 }
 // Only debit visible, unpaused round time. Settle it before every scored action.
 function tick(){
@@ -363,6 +423,11 @@ function resume(){
   if(active.deck&&active.deck.length===active.matched.length)finish()
 }
 const actions={
+  visit:go,map(){go(-1)},activities,
+  center(){world.tour.control('center')},closer(){world.tour.control('zoom',.84)},
+  farther(){world.tour.control('zoom',1/.84)},spin(){world.tour.control('rotate',Math.PI/4)},
+  tryOn(n){preview=n;navigation()},
+  wear,buy:purchase,earn:activities,
   close:dismiss,profiles,shop,missions:missionsPanel,progress,mistakes,
   switch(n){
     if(n===data.current)return dismiss()
@@ -383,9 +448,10 @@ const actions={
   decline(n){decide(data.profiles[admin],n,false);save();parents();notify('星星已退回')},
   change(){pinPage(null,true)},
   game(n){setup(n)},level(n){setup(selected,n)},start(){start()},answer,flip,
-  hint(){$('.feedback').innerHTML='<p class="helper">'+ico('hint')+esc(active.list[active.pos].hint)+'</p>'},
+  hint(){$('#solution').innerHTML='<p class="helper">'+ico('hint')+esc(active.list[active.pos].hint)+'</p>'},
   next(){
-    if(!active.answered||!tick())return
+    if(!active||active.deck||!tick())return
+    if(!active.answered)active.skipped++
     if(active.pos+1>=active.list.length)finish()
     else{active.pos++;active.answered=false;draw()}
   },
@@ -417,7 +483,15 @@ document.addEventListener('change',e=>{
   if(e.target.id==='guard'&&unlocked){data.guard=e.target.checked;save()}
 })
 document.addEventListener('keydown',e=>{
-  if(panel.open||!active||e.repeat)return
+  if(panel.open)return
+  if(!active){
+    const command={ArrowLeft:['rotate',.15],ArrowRight:['rotate',-.15],ArrowUp:['tilt',.09],ArrowDown:['tilt',-.09],'+':['zoom',.9],'-':['zoom',1.1],'0':['center']}[e.key]
+    if(command){e.preventDefault();world.tour.control(...command)}
+    if(e.key==='Escape')go(-1)
+    return
+  }
+  if(e.repeat)return
+  if(e.key==='ArrowRight'&&!active.deck){e.preventDefault();actions.next();return}
   if(e.key==='Escape')pause()
   else if(/^[123]$/.test(e.key)&&!active.deck)answer(+e.key-1)
 })
