@@ -8,7 +8,7 @@ from atelier import *
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'art/blender/Archipelago.blend'), load_ui=False, use_scripts=False)
 sc=bpy.context.scene
 sc.frame_set(4)
-for name,x,y,size,angle,offset in [('Yize',-1.031,-7.41,1.21,-.19,8),('Maiqi',1.031,-7.32,1.16,.19,0)]:
+for name,x,y,size,angle,offset in [('Yize',-1.135,-7.41,1.16,-.19,10),('Maiqi',1.135,-7.32,1.11,.19,0)]:
     with bpy.data.libraries.load(str(ROOT/'art/blender'/f'{name}.blend'),link=False) as (src,dst):
         dst.collections=[c for c in src.collections if not c.startswith('90')]
     parent=collection('30 · '+name)
@@ -71,6 +71,6 @@ if 'Strength' in bloom.inputs:bloom.inputs['Strength'].default_value=.26
 sink=comp.nodes.new('CompositorNodeComposite')
 comp.links.new(source.outputs[0],bloom.inputs[0])
 comp.links.new(bloom.outputs[0],sink.inputs[0])
-sc.frame_start=1;sc.frame_end=16
+sc.frame_start=1;sc.frame_end=20
 save('Together')
 render('Together',sc.camera,1680,1000)

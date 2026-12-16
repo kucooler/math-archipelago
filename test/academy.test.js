@@ -76,7 +76,20 @@ test('same-device companion, emotes and cooperative spell work with device pairi
   ui.querySelector('[data-fun=follow]').click()
   for(let i=0;i<90&&!messages.length;i++)await new Promise(resolve=>setTimeout(resolve,15))
   assert.ok(messages[0]?.includes('麦琪'))
-  session.tick(performance.now(),.1)
+  let now=performance.now()-2250
+  session.tick(now,.1)
+  const buddy=scene.getObjectByName('Maiqi')
+  const knee=buddy.getObjectByName('ShinL'),start=knee.quaternion.clone()
+  const footAngles=[]
+  for(let i=0;i<75;i++){
+    player.avatar.position.z+=1.66/60
+    session.tick(now+=1000/60,1/60)
+    footAngles.push(knee.quaternion.angleTo(start))
+  }
+  assert.ok(Math.max(...footAngles)-Math.min(...footAngles)>.32)
+  assert.ok(buddy.parent.position.distanceTo(player.avatar.position)<2.4)
+  for(let i=0;i<60;i++)session.tick(now+=1000/60,1/60)
+  assert.ok(!session.moving)
   ui.querySelector('[data-motion=Dance]').click()
   assert.deepEqual(events,['Dance'])
   session.act('Cast')

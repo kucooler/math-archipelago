@@ -43,24 +43,57 @@ export function performer(student,style=0){
     if(o.morphTargetDictionary)face.push(o)
   })
   dress(avatar,style)
-  let animation='',action,locked=0,life=0,blinkAt=2.2,time=0,period=0
+  // The two movement tracks share foot contact phases. Evaluate both at
+  // the same normalized distance while blending through a change of gait.
+  const longLegs=!!avatar.getObjectByName('Ponytail')
+  const stepLength=longLegs?[1.16,2.19]:[1.02,1.94]
+  const {Idle,Walk,Run}=actions
+  const layers=Object.values(actions)
+  let ready=false
+  function startMixer(){
+    if(ready)return
+    ready=true
+    for(const clip of layers)clip.setEffectiveWeight(clip===Idle?1:0)
+    Idle.play()
+    Walk.setEffectiveTimeScale(0).play()
+    Run.setEffectiveTimeScale(0).play()
+  }
+  let animation='Idle',locked=0,life=0,blinkAt=2.2,time=0,period=1.96
+  let stride=.17,pace=0,blend=0,solo=null
   function play(name,single=false){
-    if(!single&&name===animation)return
-    const next=actions[name]||actions.Idle
-    if(next!==action){
-      if(action)action.fadeOut(.16)
-      next.reset().fadeIn(.16).play()
-    }else if(single)next.reset().play()
-    animation=name;action=next;time=0
-    const once=single&&!!actions[name]
-    next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity)
-    next.clampWhenFinished=once
-    period=once?Math.max(.1,next.getClip().duration-.10):1.96
+    startMixer()
+    if(!single&&!locked&&name===animation)return
+    animation=name;time=0
+    solo=single?actions[name]:null
+    if(solo){
+      solo.reset().setLoop(T.LoopOnce,1).play()
+      solo.clampWhenFinished=true
+    }
+    period=solo?Math.max(.1,solo.getClip().duration-.1):1.96
     locked=single?period:0
   }
-  function tick(dt,base='Idle'){
+  function tick(dt,base='Idle',speed=base==='Run'?4.1:base==='Walk'?1.66:0){
+    startMixer()
     life+=dt;time+=dt;locked=Math.max(0,locked-dt)
     if(!locked)play(base)
+    const actual=Math.min(5.6,Math.max(0,speed))
+    pace+=(actual-pace)*(1-Math.exp(-23*dt))
+    const walk=T.MathUtils.smoothstep(pace,.015,.6)
+    const run=T.MathUtils.smoothstep(pace,1.69,2.84)
+    blend+=(run-blend)*(1-Math.exp(-17*dt))
+    const meters=stepLength[0]+(stepLength[1]-stepLength[0])*blend
+    // Freeze when blocked. Partial stick pressure shortens the steps by
+    // mixing in the standing pose rather than letting the feet slide.
+    if(actual>.012)stride=(stride+dt*Math.min(2.53,Math.max(.54,actual/meters)))%1
+    Walk.time=stride*Walk.getClip().duration
+    Run.time=stride*Run.getClip().duration
+    const f=1-Math.exp(-(solo?23:28)*dt)
+    for(const clip of layers){
+      const target=solo?Number(clip===solo):clip===Walk?walk*(1-blend):clip===Run?walk*blend:clip===Idle?1-walk:0
+      const w=clip.weight+(target-clip.weight)*f
+      clip.setEffectiveWeight(w<.0001?0:w)
+      if(!target&&w<.0001&&clip!==Idle&&clip!==Walk&&clip!==Run&&clip.isScheduled())clip.stop()
+    }
     mixer.update(dt)
     if(life>blinkAt+.18)blinkAt=life+2.6+.98*Math.sin(life*2.7)
     const blink=Math.max(0,1-Math.abs(life-blinkAt-.08)/.081)
@@ -80,8 +113,7 @@ export function performer(student,style=0){
       if(key in target)m.morphTargetInfluences[i]=target[key]
     }
   }
-  play('Idle')
-  return {avatar,mixer,actions,play,tick,get name(){return animation},get locked(){return locked},get phase(){return Math.min(1,time/period)}}
+  return {avatar,mixer,actions,play,tick,get speed(){return pace},get stride(){return stride},get name(){return animation},get locked(){return locked},get phase(){return Math.min(1,time/period)}}
 }
 
 // A shell around the camera. The upper sky and two cloud decks have different

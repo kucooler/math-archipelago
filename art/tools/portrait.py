@@ -71,12 +71,12 @@ def complexion(b,finish,name,girl):
     def surf(x,z):
         h,w,d,c=cross(z)
         return c-d*sqrt(max(0,1-(x/w)**2))+model(x,z)
-    rings=[interpolate(profile,j/3) for j in range(3*(len(profile)-1)+1)]
+    rings=[interpolate(profile,j/4) for j in range(4*(len(profile)-1)+1)]
     rows=[];colors=[]
     for z,w,d,c in rings:
         row=[]
-        for j in range(-48,48):
-            a=pi*(j/48)*(.49+.51*abs(j/48))
+        for j in range(-56,56):
+            a=pi*(j/56)*(.49+.51*abs(j/56))
             x=w*sin(a)
             y=c-d*cos(a)
             warmth=0
@@ -193,7 +193,7 @@ def complexion(b,finish,name,girl):
 
 def coiffe(b,finish,girl):
     rng=random.Random(73)
-    def lock(points,widths,col='lock',thin=.83,n=14,k=3):
+    def lock(points,widths,col='lock',thin=.83,n=16,k=4):
         # Parallel transported oval sections. Low relief fluting catches glancing light.
         path=[V(p) for p in points]
         vs=[i/k for i in range((len(path)-1)*k+1)]
@@ -276,7 +276,7 @@ def coiffe(b,finish,girl):
                   (-.425+r,.31+y,.012+r),(-.429+r,.324+y,-.091+r),
                   (-.33+r,.345+y,-.204+r),(-.349+r,.321+y,-.281+r),(-.433+r,.299+y,-.203+r)],
                 [.036,.06,.066,.075,.071,.059,.043,.025,.0005],
-                ['lock','hair','lock','glaze','hair','lock','glaze'][j],.87,16,4)
+                ['lock','hair','lock','glaze','hair','lock','glaze'][j],.87,18,5)
         lock([(-.063,.184,.216),(-.205,.178,.313),(-.346,.196,.198),(-.349,.196,.061),(-.277,.223,.103)],
              [.017,.022,.013,.008,.001],'glaze')
         finish('Ponytail • cascading curls','Ponytail')
@@ -320,7 +320,7 @@ def coiffe(b,finish,girl):
                 extension=.056+.037*rng.random()
                 lock([(s*.074,.046,.194),(s*.154,y+.04,z+.01),(s*x,y,z-.036),
                      (s*(x+extension*.61),y-.012,z-.045),(s*(x+extension),y+.021,z+.002)],
-                     [.042,.065,.052,.028,.001],['lock','hair','lock','glaze','hair'][j],.83,15,4)
+                     [.042,.065,.052,.028,.001],['lock','hair','lock','glaze','hair'][j],.83,17,5)
             lock([(s*.13,-.118,.126),(s*.188,-.088,.063),(s*.189,-.066,-.012),(s*.164,-.088,-.069)],
                  [.043,.044,.027,.001],'hair')
             for j in range(4):

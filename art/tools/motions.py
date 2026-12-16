@@ -26,15 +26,15 @@ def extra_pose(label,p,girl):
     pose = {}
     def at(bone,x=0,y=0,z=0):
         pose[bone] = (x*k,y*k,z*k)
-    at('Ponytail',.24*fast,.19*sway,.21*cos(3*p))
+    at('Ponytail',.165+.13*fast,.118*sway,.119*cos(3*p))
     if label=='Wave':
         at('Spine',.06,.09,-.18)
         at('Head',.03,-.21,.17)
-        at('Arm.R',-.52,1.21,.11)
-        at('Elbow.R',-.48,1.32+.46*fast,.12)
-        at('Hand.R',.11,.5*fast,.28)
-        at('Arm.L',.14,-.21)
-        at('Elbow.L',-.51,.51)
+        at('Arm.R',-.52,1.16,.11)
+        at('Elbow.R',-.48,1.21+.387*fast,.12)
+        at('Hand.R',.11,.403*fast,.28)
+        at('Arm.L',.14,-.22)
+        at('Elbow.L',-.51,.18)
     elif label=='Cheer':
         at('Head',-.13-.08*lift,.09*sway)
         at('Spine',.09*lift,0,.2*sway)
@@ -59,16 +59,17 @@ def extra_pose(label,p,girl):
     elif label=='Think':
         at('Head',-.062+.052*sway,-.074,.117*cos(p))
         at('Spine',.07,.029,.05)
-        at('Arm.R',-.735,-.207,.455)
-        at('Elbow.R',-1.66,.215,.705)
-        at('Arm.L',-.56,.23,-.36)
+        at('Arm.R',-.896,-.15,.297)
+        at('Elbow.R',-1.30,.225,.705)
+        # Lead with an outward arc to clear the satchel at the start and end.
+        at('Arm.L',-.754,-.19-(.38*(1-k)**2 if girl else 0),-.31)
         at('Elbow.L',-.79,.18,-.94)
     elif label=='Bow':
         depth=sin(p*.5)**2
-        at('Spine',.698*depth)
+        at('Spine',.58*depth)
         at('Head',.22*depth)
-        at('Arm.R',-.95,.08,.26)
-        at('Elbow.R',-1.34,.38,1.12)
+        at('Arm.R',-1.31,.08,.32)
+        at('Elbow.R',-.85,.38,1.12)
         at('Arm.L',.36*depth,-.45)
         at('Elbow.L',-.32)
     return pose

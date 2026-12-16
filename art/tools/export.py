@@ -74,7 +74,7 @@ def process(name, check_only):
     with tempfile.TemporaryDirectory(dir=MODELS) as tmp:
         path = Path(tmp) / dest.name
         bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_format='GLB',
-            export_yup=True, export_animations=student, export_animation_mode='NLA_TRACKS',
+            export_yup=True, export_animations=student, export_animation_mode='NLA_TRACKS',export_anim_slide_to_zero=True,
             export_force_sampling=True, export_skins=True,
             export_texcoords=any(m.data.uv_layers for m in meshes))
         validate_glb(path, student)

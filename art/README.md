@@ -9,8 +9,8 @@
 | 工程 | 建议先改的部分 | 预览 |
 | --- | --- | --- |
 | [Archipelago.blend](blender/Archipelago.blend) | 10 外墙、11 塔楼与星盘、12 图书馆、13 广场、20–23 四座游戏岛 | [全景](previews/Archipelago.png) · [入口](previews/Academy.png) · [室内](previews/Library.png) |
-| [Yize.blend](blender/Yize.blend) | 03 发型和护目镜、04 蓝色校服、05 装备 | [正面](previews/Yize.png) · [背面](previews/Yize-rear.png) |
-| [Maiqi.blend](blender/Maiqi.blend) | 03 发型和头饰、04 紫色校服、05 装备 | [正面](previews/Maiqi.png) · [背面](previews/Maiqi-rear.png) |
+| [Yize.blend](blender/Yize.blend) | 03 发型和护目镜、04 蓝色校服、05 装备、07 日轮羽翼 | [正面](previews/Yize.png) · [背面](previews/Yize-rear.png) |
+| [Maiqi.blend](blender/Maiqi.blend) | 03 发型和头饰、04 紫色校服、05 装备、07 月蝶翼 | [正面](previews/Maiqi.png) · [背面](previews/Maiqi-rear.png) |
 | [Together.blend](blender/Together.blend) | 双人跑向城堡的独立镜头，含两套可编辑骨架和星光轨迹 | [双人场景](previews/Together.png) |
 
 ![主城堡](previews/Academy.png)
@@ -20,6 +20,17 @@
 - 选择 Eye.L、Eye.R、Brow.L、Brow.R 或 Mouth，在「物体数据属性 → 形态键」调节 Smile、Think、Wonder、BlinkL 或 BlinkR。左右眼可分别控制，笑脸同时叠加双眼闭合就是大笑。[伊泽表情](previews/Yize-expressions.png) · [麦琪表情](previews/Maiqi-expressions.png)
 - 建议保留角色骨架的 Yize、Maiqi 名称以及十条 NLA 轨道及其名称。导出时会读取各轨道，动作编辑器中暂时预览的动作不会叠加。衣橱的探索配色对应 Blue、Plum 和 Violet 材质。
 - `90 ·` 开头的集合存放摄影棚或渲染背景，导出脚本会跳过。新增的普通网格请放在其他集合，并保证集合未被排除。保留角色脚下的原点和模型比例。移动建筑、桥梁或岛屿后请同步修改 [roam.js](../dist/roam.js) 的 ports 和 canWalk。Blender 的 (X, Y, Z) 转到 Three.js 为 (X, Z, −Y)。
+
+## 调整步态与翅膀
+
+- 每个角色有 24 根骨骼。外套前片由 Front.L 和 Front.R 带动，后摆由 Train.L 和 Train.R 带动。移动刺绣网格时请一并检查权重，确保金边紧贴布面。
+- 每套 Walk 和 Run 动作循环一圈走两步，第一帧从左脚着地开始。伊泽走路和奔跑一圈的距离分别为 1.02 米、1.94 米，麦琪分别为 1.16 米、2.19 米。修改步幅时请同步 [stride.py](tools/stride.py) 和 [stage.js](../dist/stage.js) 中的步幅数值。导出时动画起点会对齐到零。
+- Wing.L 和 Wing.R 控制两侧翅膀。Tip.L 和 Tip.R 的骨骼头是游戏中的翼尖光源。保留 Aurora 材质名和 Dye 顶点色，衣橱才能继续为翼面换色。
+- 在仓库根目录运行下面的命令，逐帧检查外套与靴子、手掌与面部、羽翼与披风等容易相交的网格。脚本会列出每组相交次数，供逐帧复查。测试不包含有意重叠的衣内接缝、实时混合动作或两人之间的碰撞。
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P art/tools/check_motion.py
+```
 
 ## 将修改带回游戏
 

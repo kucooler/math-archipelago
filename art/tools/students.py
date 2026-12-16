@@ -2,6 +2,8 @@
 from atelier import *
 from portrait import character_materials, complexion, coiffe
 from portrait_costume import tailoring, travel_kit, sleeves, trousers
+from wings import wings,wing_pose,bind_crystal
+from stride import gait, cloth_pose, smooth
 from motions import extra_clips,extra_pose,extra_y
 
 def drape(obj,shoulder):
@@ -11,11 +13,73 @@ def drape(obj,shoulder):
         sleeve=obj.vertex_groups.new(name='Arm'+side)
         for v in obj.data.vertices:
             x,y,z=v.co
-            t=min(1,max(0,(sign*x-.074)/.129))
-            weight=t*t*(3-2*t)*min(1,max(0,(shoulder-z+.025)/.09))*min(1,max(0,(.205-y)/.085))
+            t=smooth((sign*x-.057)/.117)
+            weight=t*smooth((shoulder-z+.028)/.082)*smooth((.211-y)/.092)
             if weight>.001:
                 obj.vertex_groups['Spine'].add([v.index],1-weight,'REPLACE')
                 sleeve.add([v.index],weight,'REPLACE')
+
+def tailor_weights(obj,label,hip,knee,bones,girl):
+    """Keep embroidery and fabric on the same continuous weight field."""
+    name=obj.name
+    groups={g.name:g for g in obj.vertex_groups}
+    def set_weights(v,weights):
+        for key,value in weights.items():
+            if value<.0001 and key!=label:continue
+            if key not in groups:groups[key]=obj.vertex_groups.new(name=key)
+            groups[key].add([v.index],value,'REPLACE')
+    def blend(v,target,t):
+        if t>0:set_weights(v,{label:1-t,target:t})
+    if name.startswith('Goldwork'):
+        for v in obj.data.vertices:
+            x,y,z=v.co
+            if z>=hip+.012:
+                blend(v,'Spine',smooth((z-hip-.012)/.091))
+            else:
+                # The split coat rides the leg on the advancing side. Keep the
+                # back seam continuous while allowing the two panels to open.
+                flex=smooth((hip+.012-z)/.062)
+                left=smooth(.5+x/.102)
+                front=smooth(.5-(y-.011)/.197)
+                set_weights(v,{'Hips':1-flex,'Front.L':left*front*flex,'Front.R':(1-left)*front*flex,
+                              'Train.L':left*(1-front)*flex,'Train.R':(1-left)*(1-front)*flex})
+    elif name.startswith('Field kit') and girl:
+        for v in obj.data.vertices:
+            if label=='Hips':
+                blend(v,'Front.L' if v.co.x>0 else 'Front.R',.83 if v.co.x>0 else .58)
+            else:
+                t=smooth((hip+.13-v.co.z)/.1)
+                set_weights(v,{'Spine':1-t,'Hips':.17*t,'Front.L':.83*t})
+    elif name.startswith('Gale'):
+        for v in obj.data.vertices:
+            blend(v,'Scarf',smooth((v.co.y-.155)/.138)*smooth((-v.co.x-.118)/.183))
+    elif name.startswith('Sleeve'):
+        end=label[-2:]
+        a,b,_=bones['Elbow'+end]
+        axis=(V(b)-V(a)).normalized()
+        for v in obj.data.vertices:
+            blend(v,'Elbow'+end,smooth(.5+(v.co-V(a)).dot(axis)/.132))
+    elif name.startswith('Leg.'):
+        for v in obj.data.vertices:
+            if v.co.z>hip-.104:
+                # Shape the hidden tops of the legs to fit inside a belted waist.
+                height=smooth((v.co.z-hip+.105)/.104)
+                v.co.x*=1-.125*height
+                v.co.y*=1-.32*height
+                blend(v,'Hips',smooth((v.co.z-hip+.092)/.1))
+            else:
+                blend(v,'Shin'+label[-2:],smooth(.5+(knee-v.co.z)/.116))
+    elif name.startswith('Walking shoe'):
+        for v in obj.data.vertices:
+            # Preserve the rigid tread and toe box, flex only the ankle.
+            blend(v,'Shin'+label[-2:],smooth((v.co.z-.063)/.057)*smooth((v.co.y+.115)/.067))
+    elif name.startswith('Boot shaft'):
+        for v in obj.data.vertices:
+            blend(v,'Foot'+label[-2:],smooth((.12-v.co.z)/.066))
+    elif name.startswith('Belt • cotton'):
+        for v in obj.data.vertices:
+            blend(v,'Hips',1-smooth((v.co.z-hip-.012)/.101))
+
 
 def build(girl):
     # Construction shares atelier's palette with the campus. Restore it after a portrait.
@@ -76,6 +140,11 @@ def build_student(girl):
             bones[base+end]=(a,t,parent)
         sleeves(b,finish,girl,s,end,sh,el,wr)
         trousers(b,finish,girl,s,end,x,hip,knee)
+        for role,y in [('Front',-.045),('Train',.045)]:
+            bones[role+end]=((x,y,hip),(x,y,hip-.2),'Hips')
+    if not girl:bones['Scarf']=((-.138,.153,shoulder),(-.39,.297,shoulder-.155),'Spine')
+    b.col=collection('07 · Celestial wings')
+    wings(b,finish,girl,hip,shoulder,bones)
     rigdata=bpy.data.armatures.new(name+' • Skeleton')
     rig=bpy.data.objects.new(name,rigdata)
     rigcol.objects.link(rig)
@@ -89,56 +158,52 @@ def build_student(girl):
     bpy.ops.object.mode_set(mode='OBJECT')
     rigdata.display_type='STICK'
     for obj,label in bound.items():
-        obj.vertex_groups.new(name=label).add(range(len(obj.data.vertices)),1,'REPLACE')
-        # Blend the two rows above the belt into the upper body for bows and turns.
-        if obj.name.startswith('Goldwork'):
-            jacket=obj.vertex_groups.new(name='Spine')
-            for v in obj.data.vertices:
-                t=max(0,min(1,(v.co.z-hip-.013)/.097))
-                if not t:continue
-                obj.vertex_groups[label].add([v.index],1-t,'REPLACE')
-                jacket.add([v.index],t,'REPLACE')
+        if not bind_crystal(obj):obj.vertex_groups.new(name=label).add(range(len(obj.data.vertices)),1,'REPLACE')
+        tailor_weights(obj,label,hip,knee,bones,girl)
         if obj.name.startswith('Constellation cape'):
             drape(obj,shoulder)
         obj.parent=rig
         obj.modifiers.new('Pose','ARMATURE').object=rig
     # Each motion loops in place, with the stride following the game's speed.
     anim=rig.animation_data_create()
-    clips=[('Idle',72),('Walk',24),('Run',16),('Jump',28),('Cast',36)]
+    clips=[('Idle',72),('Walk',24),('Run',20),('Jump',28),('Cast',36)]
     clips.extend(extra_clips)
     actions=[]
     for label,duration in clips:
         act=bpy.data.actions.new(label)
         act.use_fake_user=True
         anim.action=act
-        for frame in range(0,duration+1,2):
+        for frame in range(0,duration+1,1 if label in ('Walk','Run') else 2):
             p=frame/duration*TAU
-            swing=cos(p)
             jump=sin(p*.5)**2 if label=='Jump' else 0
             magic=sin(p*.5)**2 if label=='Cast' else 0
-            run=label=='Run'; walking=label in ['Walk','Run']
-            stride=(.71 if run else .46) if walking else 0
-            motion={'Head':(-.11*run+.04*sin(p),0,.093*sin(p) if not walking else .044*swing),
-                'Spine':(.176*run+.063*jump+.017*sin(p),.027*sin(p),-.09*stride*swing),
-                'Hips':(0,0,.151*stride*swing),
-                'Ponytail':(.092*sin(p)+.29*stride*sin(2*p),0,.13*sin(p))}
-            for s,end in sides:
-                drive=s*swing*stride
-                bend=max(0,s*sin(p))*stride*1.16
-                motion['Thigh'+end]=(-drive-.54*bend-.58*jump,0,0)
-                motion['Shin'+end]=(bend+.87*jump,0,0)
-                motion['Foot'+end]=(drive-.43*bend,0,0)
-                motion['Arm'+end]=(drive*.82-.32*run-.54*jump-magic*(1.56 if s<0 else .46),s*.52*jump,0)
-                motion['Elbow'+end]=(-.12-.47*run-.15*drive-.46*magic,0,0)
-            if label in dict(extra_clips):motion=extra_pose(label,p,girl)
+            offset=V((0,0,0))
+            if label in ('Walk','Run'):
+                motion,offset=gait(frame/duration,label=='Run',girl,bones)
+            elif label in dict(extra_clips):
+                motion=extra_pose(label,p,girl)
+                offset.z=extra_y(label,p,girl)
+            else:
+                motion={'Head':(.031*sin(p+.32)-.08*jump,0,.069*sin(p)),
+                        'Spine':(.066*jump+.017*sin(p),.018*sin(p),-.155*magic),
+                        'Ponytail':(.071*sin(p)+.17*jump,0,.064*sin(p))}
+                offset.z=.32*jump
+                for s,end in sides:
+                    motion['Thigh'+end]=((-.54+s*.23)*jump,0,0)
+                    motion['Shin'+end]=((1.01+s*.19)*jump,0,0)
+                    motion['Foot'+end]=(-.18*jump,0,0)
+                    motion['Arm'+end]=(.033*sin(p)*s-.51*jump-magic*(1.47 if s<0 else .43),-s*(.39*jump+.072),0)
+                    motion['Elbow'+end]=(-.18-.044*sin(p)-.32*magic,0,0)
+            cloth_pose(motion,label,p)
+            motion.update(wing_pose(label,p,girl))
             for joint in rig.pose.bones:
                 basis=joint.bone.matrix_local.to_quaternion()
-                joint.rotation_quaternion=basis.inverted()@Euler(motion.get(joint.name,(0,0,0))).to_quaternion()@basis
+                q=motion.get(joint.name,(0,0,0))
+                if isinstance(q,tuple):q=Euler(q).to_quaternion()
+                joint.rotation_quaternion=basis.inverted()@q@basis
                 joint.keyframe_insert('rotation_quaternion',frame=frame+1,group=joint.name)
-            y=.29*jump+.004*sin(p)+stride*(.054*sin(p)**2-.056*cos(p)**2)
-            y+=extra_y(label,p,girl)
             root=rig.pose.bones['Hips']
-            root.location=(0,y,0)
+            root.location=root.bone.matrix_local.to_quaternion().inverted()@offset
             root.keyframe_insert('location',frame=frame+1,group='Hips')
         actions.append(act)
         anim.action=None
@@ -152,7 +217,7 @@ def build_student(girl):
     bpy.ops.object.select_all(action='DESELECT')
     for o in [*bound,rig]:o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(ROOT/'dist/models'/f'{name}.glb'),use_selection=True,export_format='GLB',
-        export_animation_mode='NLA_TRACKS',export_force_sampling=True,export_skins=True,export_texcoords=False)
+        export_animation_mode='NLA_TRACKS',export_anim_slide_to_zero=True,export_force_sampling=True,export_skins=True,export_texcoords=False)
     anim.action=actions[0]
     sc.frame_set(1)
     b.col=studio
@@ -167,13 +232,14 @@ def build_student(girl):
     light(studio,(1.37,-.82,1.38),19,1.3,(.65,.79,1))
     light(studio,(.89,.86,2.33),179,1.04,(1,.67,.41))
     sc.world.node_tree.nodes.get('Background').inputs[1].default_value=.22
-    width=1.9 if girl else 1.692
+    width=2.38
     target=(0,0,z0*.637)
     back=camera(studio,'Back view',(-1.46,6,1.32),target,width)
     front=camera(studio,'Hero portrait',(1.253,-6.8,1.03),target,width)
-    sc.render.resolution_x=768;sc.render.resolution_y=1024
+    sc.render.resolution_x=1280;sc.render.resolution_y=1024
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=rig
     save(name)
-    render(name,front,768,1024)
-    render(name+'-rear',back,540,720)
+    if os.getenv('SKIP_PORTRAITS'):return
+    render(name,front,1280,1024)
+    render(name+'-rear',back,1000,800)

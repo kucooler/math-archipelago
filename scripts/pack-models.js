@@ -78,6 +78,57 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
   }
   for(const [mesh,p] of old){mesh.removePrimitive(p);p.dispose()}
   for(const m of root.listMeshes())if(!m.listPrimitives().length)m.dispose()
+  if(actor){
+    // Blender's sampled NLA export repeats constant bone scale and translation
+    // channels in every action. Keep the transforms on the bind nodes when all
+    // samples agree so that blending never has to evaluate redundant tracks.
+    for(const animation of root.listAnimations()){
+      for(const channel of animation.listChannels()){
+        const key=channel.getTargetPath(),node=channel.getTargetNode(),sampler=channel.getSampler()
+        const rest=key==='translation'?node.getTranslation():key==='scale'?node.getScale():null
+        if(!rest||!sampler.getOutput().getArray().every((v,i)=>Math.abs(v-rest[i%3])<1e-5))continue
+        channel.dispose()
+        if(!animation.listChannels().some(c=>c.getSampler()===sampler))sampler.dispose()
+      }
+    }
+    // Reorder triangle and vertex streams together, including facial deltas.
+    // This improves cache reuse as well as the index compressor's match rate.
+    for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives()){
+      // Mirrored brows and eyes share an index accessor on import. Isolate
+      // it before reordering. Leave any shared vertex streams untouched.
+      if(p.getMode()!==4)continue
+      if(p.getIndices().listParents().length>2)p.setIndices(p.getIndices().clone())
+      const streams=[...p.listAttributes(),...p.listTargets().flatMap(t=>t.listAttributes())]
+      if(streams.some(a=>a.listParents().length>2))continue
+      const indices=p.getIndices(),next=new Uint32Array(indices.getArray())
+      const [remap,count]=MeshoptEncoder.reorderMesh(next,true,true)
+      indices.setArray(count<65535?new Uint16Array(next):next)
+      for(const item of [p,...p.listTargets()])for(const key of item.listSemantics()){
+        const attr=item.getAttribute(key),dim=attr.getElementSize()
+        const src=attr.getArray(),out=new src.constructor(count*dim)
+        const scale=key==='POSITION'?32768:item!==p&&key==='NORMAL'?512:0
+        for(let i=0;i<remap.length;i++)if(remap[i]<count){
+          for(let j=0;j<dim;j++){
+            const v=src[i*dim+j]
+            out[remap[i]*dim+j]=scale?Math.round(v*scale)/scale:v
+          }
+        }
+        if(key==='WEIGHTS_0'&&!attr.getNormalized()){
+          // Quantize cumulative weights to keep their sum exactly one.
+          const w=new Uint8Array(out.length)
+          for(let i=0;i<out.length;i+=4){
+            let sum=0,prev=0
+            for(let k=0;k<4;k++){
+              sum+=out[i+k]
+              const q=Math.round(sum*255)
+              w[i+k]=q-prev;prev=q
+            }
+          }
+          attr.setArray(w).setNormalized(true)
+        }else attr.setArray(out)
+      }
+    }
+  }
   const unreferenced=item=>item.listParents().every(p=>p===root)
   for(const m of root.listMaterials())if(unreferenced(m))m.dispose()
   for(const a of root.listAccessors())if(unreferenced(a))a.dispose()

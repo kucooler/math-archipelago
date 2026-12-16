@@ -80,6 +80,7 @@ export function guide(scene){
 
 // One instanced draw for a moving comet, rings and the trail of each player.
 export function charm(scene,player,violet){
+  const shimmer=wingLight(scene,player,violet)
   const sparkle=new T.InstancedMesh(new T.OctahedronGeometry(1),
     new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.97,depthWrite:false}),72)
   sparkle.frustumCulled=false
@@ -115,6 +116,7 @@ export function charm(scene,player,violet){
   }
   return function update(now,duo=false){
     const actor=player.avatar,p=actor.position,a=player.name,phase=player.phase
+    shimmer?.(now,duo)
     const special=a==='Cast'||a==='Cheer'||a==='Dance'||duo
     const running=a==='Run'||a==='Walk'
     shadow.visible=actor.visible
@@ -161,31 +163,122 @@ export function charm(scene,player,violet){
   }
 }
 
-// Pair distinct visuals with the star shop's five swatches. The decoration
-// shares a single instanced material and floats just behind the shoulders.
+// The painted wing facets are part of the rig. Recolour those facets along
+// with the outfit instead of putting a second rigid accessory on the back.
 export function regalia(avatar,girl){
-  const detail=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshStandardMaterial({roughness:.29,metalness:.15}),30)
-  detail.frustumCulled=false
-  avatar.add(detail)
-  const o=new T.Object3D(),tone=new T.Color()
-  const palettes=[[0,0],[0x7bff9e,0x139d70],[0xffc14c,0xb683ff],[0xffda59,0xe43858],[0x00ebff,0xd1f7ff]]
+  const crystals=[]
+  avatar.traverse(o=>{
+    if(o.isMesh&&o.material.name==='Aurora')crystals.push(o.material)
+  })
+  const hues=[0xffffff,0x82ffae,0xd698ff,0xff8674,0x85faff]
+  const glints=[girl?0xd467ff:0x59dcff,0x37ff91,0x995bff,0xff8523,0x18edff]
   return style=>{
-    detail.visible=!!style
-    if(!style)return
-    let n=0
-    const piece=(x,y,z,w,h,d,rot,i)=>{
-      o.position.set(x,y+(girl?.15:0),z);o.rotation.z=rot;o.scale.set(w,h,d)
-      o.updateMatrix();detail.setMatrixAt(n,o.matrix);detail.setColorAt(n++,tone.setHex(palettes[style][i]))
+    for(const mat of crystals){
+      mat.color.setHex(hues[style])
+      mat.emissive.setHex(glints[style])
+      mat.emissiveIntensity=.17
+      mat.userData.glint=glints[style]
     }
-    for(const s of [-1,1]){
-      if(style===1)for(let i=0;i<3;i++)piece(s*(.37-i*.043),.99-i*.12,-.19,.061,.24-i*.034,.027,-s*(1+i*.37),i%2)
-      if(style===2)for(let i=0;i<7;i++){
-        const a=i*.385
-        piece(s*(.29+.13*Math.sin(a)),.93+.21*Math.cos(a),-.23,.025,.056,.025,.13,i%2)
+  }
+}
+
+// Two draws per actor: a textured strip for both trails, a point batch for
+// the two tip flares and detached stardust. All history is in world space.
+export function wingLight(scene,player,girl){
+  const tips=['TipL','TipR'].map(name=>player.avatar.getObjectByName(name))
+  if(!tips.every(Boolean))return
+  let prism
+  player.avatar.traverse(o=>{if(o.isMesh&&o.material.name==='Aurora')prism=o.material})
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const n=20,samples=n*2
+  const ribbons=new T.BufferGeometry(),dust=new T.BufferGeometry(),indices=[]
+  const attr=(size,count)=>new T.Float32BufferAttribute(new Float32Array(size*count),size)
+  const ends=attr(3,samples*2),uv=attr(2,samples*2),stars=attr(3,samples),age=attr(1,samples)
+  const paths=tips.map(()=>Array.from({length:n},()=>new T.Vector3()))
+  ends.setUsage(T.DynamicDrawUsage);stars.setUsage(T.DynamicDrawUsage)
+  for(let k=0;k<samples;k++){
+    const i=k%n,u=i/(n-1),v=k*2
+    uv.setXY(v,u,-1);uv.setXY(v+1,u,1)
+    if(i)indices.push(v-2,v-1,v,v-1,v+1,v)
+    age.setX(k,u)
+  }
+  ribbons.setIndex(indices)
+  ribbons.setAttribute('position',ends);ribbons.setAttribute('uv',uv)
+  dust.setAttribute('position',stars);dust.setAttribute('age',age)
+  const uniforms={tint:{value:new T.Color()},gain:{value:0},clock:{value:0}}
+  const ribbon=new T.Mesh(ribbons,new T.ShaderMaterial({
+    uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 vUv;
+      void main(){
+        vUv=uv;
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        v.y+=uv.y*(.064-.053*uv.x);
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`varying vec2 vUv; uniform vec3 tint; uniform float gain;
+      void main(){
+        float x=abs(vUv.y);
+        float core=1.-smoothstep(.01,.23,x);
+        float halo=1.-smoothstep(.0,1.,x);
+        vec3 col=mix(tint,vec3(1.),core*.83);
+        gl_FragColor=vec4(col,gain*(.58*halo+.41*core)*(1.-vUv.x));
+        #include <colorspace_fragment>
+      }`
+  }))
+  ribbon.material.forceSinglePass=true
+  const embers=new T.Points(dust,new T.ShaderMaterial({
+    uniforms,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    vertexShader:`attribute float age; varying float fade;
+      uniform float clock,gain;
+      void main(){
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        float flicker=.58+.42*sin(clock*4.+age*73.);
+        fade=age==0.?1.:gain*(1.-age)*flicker;
+        gl_PointSize=clamp((age==0.?184.+52.*gain:48.*flicker)/max(1.,-v.z),2.,92.);
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`varying float fade; uniform vec3 tint;
+      void main(){
+        vec2 xy=abs(gl_PointCoord-.5)*2.;
+        float h=pow(max(0.,1.-length(xy)),3.);
+        float glint=pow(max(0.,1.-min(xy.x,xy.y)),22.)*(1.-max(xy.x,xy.y));
+        gl_FragColor=vec4(tint*h+vec3(glint),fade);
+        #include <colorspace_fragment>
+      }`
+  }))
+  ribbon.name='Wing wake';embers.name='Wing stars'
+  ribbon.frustumCulled=embers.frustumCulled=false
+  scene.add(ribbon,embers)
+  const point=new T.Vector3()
+  let stamp=-1,previous=0,power=0
+  return (now,duo)=>{
+    const elapsed=Math.max(0,now-previous)
+    previous=now
+    const active=player.avatar.visible
+    if(!active){stamp=-1;power=0;ribbon.visible=embers.visible=false;return}
+    const burst=duo||['Cast','Cheer','Dance','Jump'].includes(player.name)
+    const target=burst?1:T.MathUtils.smoothstep(player.speed,.48,3.45)
+    power+=(target-power)*(1-Math.exp(-.012*elapsed))
+    uniforms.tint.value.setHex(prism?.userData.glint??(girl?0xe190ff:0x65f3ff))
+    uniforms.gain.value=power;uniforms.clock.value=now*.001
+    if(prism)prism.emissiveIntensity=reduced?.15:.144+.04*Math.sin(now*.003)+.27*power
+    ribbon.visible=!reduced&&power>.025
+    embers.visible=!reduced
+    if(reduced)return
+    const save=now-stamp>=20
+    for(let side=0;side<2;side++){
+      tips[side].getWorldPosition(point)
+      const row=paths[side]
+      if(stamp<0||elapsed>190||row[0].distanceToSquared(point)>1.44)row.forEach(v=>v.copy(point))
+      if(save)row.unshift(row.pop())
+      row[0].copy(point)
+      for(let i=0;i<n;i++){
+        const p=row[i],j=side*n+i,a=j*3.621+now*.0014,r=i*.006
+        stars.setXYZ(j,p.x+r*Math.sin(a),p.y+r*Math.cos(2*a)-.00058*i*i,p.z+r*Math.cos(a))
+        ends.setXYZ(j*2,p.x,p.y,p.z);ends.setXYZ(j*2+1,p.x,p.y,p.z)
       }
-      if(style===3)for(let i=0;i<4;i++)piece(s*(.17+i*.04),.876-i*.036,-.068,.092,.076,.097,-s*.43,i%2)
-      if(style===4)for(let i=0;i<3;i++)piece(s*(.366-i*.031),1.055-i*.139,-.28,.079,.32-i*.044,.038,-s*(.72+i*.22),i%2)
     }
-    detail.count=n;detail.instanceMatrix.needsUpdate=true;detail.instanceColor.needsUpdate=true
+    if(save||stamp<0)stamp=now
+    stars.needsUpdate=ends.needsUpdate=true
   }
 }

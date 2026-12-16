@@ -1,3 +1,4 @@
+import {gait,turn} from './movement.js'
 import {atmosphere,model,performer,placeLighting,poses,releaseScene} from './stage.js'
 import {charm,regalia,guide} from './charms.js'
 import {social} from './social.js'
@@ -13,6 +14,9 @@ const inside=(x,z,cx,cz,r)=>Math.hypot(x-cx,z-cz)<r
 export function area(x,z){
   return ports.findIndex(([cx,cz])=>inside(x,z,cx,cz,7.1))
 }
+const obstacles=[[1.76,-.74,.34],[2.28,-.136,.38],[2.72,.47,.36],[9.1,-1.33,.39],[7.27,-1.33,.39],[5.45,-1.33,.39],[4.62,-1.92,1.7],[6.27,1.68,1.25],[7.19,-3.85,2.05],
+      [9.95,-1.33,.54],[9.11,-3.63,.53],[2.71,.91,.52],[4.5,3.51,.52],[2.85,8.61,.52],
+  [5,11.41,1.88],[4.01,-7.48,1.38],[6.04,-6.43,.96]]
 export function canWalk(x,z){
   const u=Math.abs(x)
   if(Math.hypot(x,z)<12.38){
@@ -21,9 +25,7 @@ export function canWalk(x,z){
       // Walk between the open doors into the reading hall.
       if(z<-7.08||u>(z>-2.4?1.29:1.45))return false
     }
-    return ![[1.76,-.74,.34],[2.28,-.136,.38],[2.72,.47,.36],[9.1,-1.33,.39],[7.27,-1.33,.39],[5.45,-1.33,.39],[4.62,-1.92,1.7],[6.27,1.68,1.25],[7.19,-3.85,2.05],
-      [9.95,-1.33,.54],[9.11,-3.63,.53],[2.71,.91,.52],[4.5,3.51,.52],[2.85,8.61,.52],
-      [5,11.41,1.88],[4.01,-7.48,1.38],[6.04,-6.43,.96]].some(([a,b,r])=>inside(u,z,a,b,r))
+    return !obstacles.some(([a,b,r])=>inside(u,z,a,b,r))
   }
   const i=area(x,z)
   if(i>=0){
@@ -58,9 +60,11 @@ export function setUp(campus,student,night,style){
   return {scene,camera,...player,player,sun}
 }
 function level(p){
-  if(p.z<-.5&&Math.abs(p.x)<1.6)return .145
-  if(Math.hypot(p.x,p.z-3.22)<3.93)return .135
-  return Math.hypot(p.x,p.z)>11 ? .083 : .052
+  const ramp=T.MathUtils.smoothstep
+  const gate=ramp(-p.z,.3,.67)*(1-ramp(Math.abs(p.x),1.45,1.73))
+  const square=1-ramp(Math.hypot(p.x,p.z-3.22),3.74,4.09)
+  const bridge=ramp(Math.hypot(p.x,p.z),10.85,11.19)
+  return .052+Math.max(.093*gate,.083*square,.031*bridge)
 }
 
 // Probe only walls near the camera boom. Testing every decorative triangle
@@ -83,7 +87,7 @@ export function cameraArm(aim,dir,distance){
 function software(ctx,scene){
   const canvas=ctx.canvas
   const projected=new T.Scene(),v=new T.Vector3(),light=new T.Vector3(-.43,.74,.5).normalize()
-  const sources=[]
+  const sources=[],base=new T.Vector3(),vertex=new T.Vector3()
   scene.updateMatrixWorld(true)
   scene.traverse(o=>{
     if(!o.isMesh)return
@@ -128,8 +132,18 @@ function software(ctx,scene){
             .multiply(o.bindMatrix).premultiply(o.bindMatrixInverse)
         }
         for(let i=0;i<pos.count;i++){
-          if(bones&&src.skinWeight.getX(i)===1)v.fromBufferAttribute(src.position,i).applyMatrix4(bones[src.skinIndex.getX(i)])
-          else o.getVertexPosition(i,v)
+          if(!bones)o.getVertexPosition(i,v)
+          else if(src.skinWeight.getX(i)===1)v.fromBufferAttribute(src.position,i).applyMatrix4(bones[src.skinIndex.getX(i)])
+          else{
+            base.fromBufferAttribute(src.position,i)
+            v.set(0,0,0)
+            for(let slot=0;slot<4;slot++){
+              const weight=src.skinWeight.getComponent(i,slot)
+              if(!weight)continue
+              const bone=bones[src.skinIndex.getComponent(i,slot)]
+              v.addScaledVector(vertex.copy(base).applyMatrix4(bone),weight)
+            }
+          }
           pos.setXYZ(i,v.x,v.y,v.z)
         }
       }else{
@@ -170,6 +184,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
   let stickId,paused=false,previous=0,raf=0,yaw=0,pitch=.065,distance=4.05,where=-99
   let flyIn=reduced?0:1,portrait=false,focus=0,idle=0,lastPaint=0
   const pos=avatar.position
+  let vx=0,vz=0
   pos.set(0,.125,7.19)
   avatar.rotation.y=Math.PI
   const aim=new T.Vector3(),dir=new T.Vector3()
@@ -199,7 +214,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     keys.add(e.code)
   })
   listen(window,'keyup',e=>keys.delete(e.code))
-  function release(){keys.clear();fingers.clear();stickId=null;stick.x=0;stick.y=0;knob.style.transform='none'}
+  function release(){vx=vz=0;keys.clear();fingers.clear();stickId=null;stick.x=0;stick.y=0;knob.style.transform='none'}
   listen(window,'blur',release)
   listen(pointer,'pointerdown',e=>{
     pointer.setPointerCapture(e.pointerId);stickId=e.pointerId;steer(e)
@@ -255,7 +270,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
   function frame(now){
     if(signal.aborted)return
     raf=requestAnimationFrame(frame)
-    if(paused||document.hidden||now-previous<(renderer?16:45))return
+    if(paused||document.hidden||now-previous<(renderer?8:40))return
     const gap=now-previous,dt=Math.min(gap/1000,.1)
     if(renderer&&gap<170&&gap>0){
       slow=gap>35?slow+1:Math.max(0,slow-.54)
@@ -278,19 +293,23 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     if(moving||!player.locked)portrait=false
     const target=portrait?(['Wink','Wonder','Smile','Think'].includes(player.name)?1:.39):0
     focus+=(target-focus)*(1-Math.exp(-8*dt))
-    if(moving){
-      const dx=right*Math.cos(yaw)-forward*Math.sin(yaw)
-      const dz=-right*Math.sin(yaw)-forward*Math.cos(yaw)
-      const speed=(run?4.1:2.26)*dt/Math.max(1,length)
-      advance(pos,dx*speed,dz*speed)
-      const a=Math.atan2(dx,dz)-avatar.rotation.y
-      avatar.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*15)
+    const oldX=pos.x,oldZ=pos.z
+    const speed=moving?(run?4.1:1.66)/Math.max(1,length):0
+    const dx=(right*Math.cos(yaw)-forward*Math.sin(yaw))*speed
+    const dz=(-right*Math.sin(yaw)-forward*Math.cos(yaw))*speed
+    const f=1-Math.exp(-(moving?18:26)*dt)
+    vx+=(dx-vx)*f;vz+=(dz-vz)*f
+    if((player.locked&&player.name!=='Jump')||party.editing||Math.hypot(vx,vz)<.015)vx=vz=0
+    if(vx||vz){
+      advance(pos,vx*dt,vz*dt)
+      avatar.rotation.y=turn(avatar.rotation.y,Math.atan2(vx,vz),dt,18)
     }
+    const velocity=Math.hypot(pos.x-oldX,pos.z-oldZ)/dt
     pos.y=level(pos)
     const next=area(pos.x,pos.z)
     const site=next>=0?next:Math.abs(pos.x)<1.45&&pos.z<1.4&&pos.z>-7.2?4:-1
     if(where!==site){where=site;location(site)}
-    player.tick(dt,moving?(run?'Run':'Walk'):'Idle')
+    player.tick(dt,gait(velocity,player.name),velocity)
     const duo=party.tick(now,dt)
     if(renderer){
       sky(reduced?0:now,hero)
@@ -319,7 +338,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
       sun.target.position.copy(pos);sun.position.set(-11,18,8).add(pos)
       renderer.render(scene,camera)
     }else{
-      idle=moving||player.locked||dragging()||portrait?0:idle+dt
+      idle=moving||player.locked||party.moving||dragging()||portrait?0:idle+dt
       if(idle<.33||now-lastPaint>120){drawCPU(camera);lastPaint=now}
     }
   }
@@ -331,5 +350,5 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     releaseScene(scene)
     if(renderer){renderer.shadowMap.enabled=false;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75))}
   },{once:true})
-  return {gesture,close:party.close,freeze(v){paused=v;release();previous=performance.now()},home(){pos.set(0,.1,7.19);yaw=0;pitch=.065;distance=4.05;avatar.rotation.y=Math.PI;flyIn=reduced?0:1}}
+  return {gesture,close:party.close,freeze(v){paused=v;release();previous=performance.now()},home(){vx=vz=0;pos.set(0,.1,7.19);yaw=0;pitch=.065;distance=4.05;avatar.rotation.y=Math.PI;flyIn=reduced?0:1}}
 }
