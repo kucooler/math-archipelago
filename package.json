@@ -1,0 +1,13 @@
+{
+  "name": "math-archipelago",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 3000 --directory dist",
+    "test": "node --test",
+    "vendor": "esbuild three.js --bundle --minify --format=esm --outfile=dist/three.min.js && cp node_modules/three/LICENSE dist/three-LICENSE.txt"
+  },
+  "dependencies": {"three":"0.180.0"},
+  "devDependencies": {"esbuild":"0.25.12","jsdom":"26.1.0"}
+}

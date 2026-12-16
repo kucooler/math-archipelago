@@ -1,0 +1,26 @@
+const paths={
+  time:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  sound:'<path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
+  mute:'<path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 6 6m0-6-6 6"/>',
+  parents:'<path d="M12 2c3 2 6 3 9 3 0 10-2 13-9 17C5 18 3 15 3 5q5 0 9-3Z" fill="currentColor"/><path d="m8 12 3 3 5-6" stroke="white"/>',
+  down:'<path d="m6 10 6 6 6-6" stroke-width="3"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6" stroke-width="3"/>',
+  check:'<path d="m4 13 5 5L20 6" stroke-width="3"/>',
+  pause:'<path d="M8 5v14m8-14v14" stroke-width="5"/>',
+  play:'<path fill="currentColor" d="M6 4q0-1 1 0l13 8L7 20q-1 1-1 0Z"/>',
+  multiply:'<path d="M6 6l12 12M6 18 18 6" stroke-width="4.5"/>',
+  cards:'<rect width="12" height="16" x="3" y="6" rx="2" transform="rotate(-14 9 14)" fill="currentColor"/><rect x="9" y="2" width="12" height="17" rx="2" transform="rotate(12 15 10)" fill="currentColor" stroke="var(--tone)"/><path d="M15 6l3 4-3 4-3-4Z" stroke="none" fill="var(--tone)"/>',
+  planet:'<circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M4 10c-12 12 28-2 15-4" stroke="var(--tone)" stroke-width="3"/><path d="M5 10c-15 12 29-2 14-3"/>',
+  bolt:'<path fill="currentColor" d="m14 2-11 12h8l-1 8 11-13h-8z"/>',
+  hint:'<path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Zm1 4h4"/>',
+  book:'<path d="M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1ZM12 6v14"/>',
+  cake:'<path d="M3 21h18v-9H3zM3 16q3-3 6 0t6 0 6 0M7 8V6m5 2V4m5 4V6"/>',
+  movie:'<rect x="2" y="4" width="20" height="16" rx="3"/><path fill="currentColor" d="M10 9v6l5-3z"/>',
+  tent:'<path d="M10 2l12 19H2L14 2M8 21l4-7 4 7"/>',
+  plus:'<path d="M5 12h14M12 5v14" stroke-width="3"/>'
+}
+export function ico(name){
+  if(name==='star')return '<svg class="ico star" viewBox="0 0 40 40" aria-hidden="true"><path fill="#ffad15" stroke="#ef8000" d="M17 5Q20 0 23 5L28 13 37 15Q41 16 38 21L31 28 32 36Q32 40 27 38L20 34 12 38Q7 40 8 35L9 27 2 20Q0 16 4 15L13 13Z"/><path fill="#ffe557" d="M18 5Q20 2 22 5L27 14 36 15Q39 16 36 19L29 25 30 34 20 29 10 34 11 25 4 19Q1 16 5 15L14 14Z"/><path fill="#fff9a0" d="M20 5V20L5 17 15 15Z"/><path fill="#ffbd00" d="M20 20L36 16 28 24 30 34Z"/></svg>'
+  return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3" aria-hidden="true">'+paths[name]+'</svg>'
+}
+export const pic=i=>'<img class="pic" src="art/icon-'+i+'.webp" alt="">'
