@@ -1,3 +1,7 @@
+import {atmosphere,model,performer,placeLighting,poses,releaseScene} from './stage.js'
+import {charm,regalia,guide} from './charms.js'
+import {social} from './social.js'
+export {model}
 import * as T from './three.min.js'
 import {raster} from './studio.js'
 
@@ -12,19 +16,20 @@ export function area(x,z){
 export function canWalk(x,z){
   const u=Math.abs(x)
   if(Math.hypot(x,z)<12.38){
+    if(u>2.53&&u<3.71&&z>8.5)return false
     if(z<-.48&&z>-8.48&&u<4.76){
       // Walk between the open doors into the reading hall.
       if(z<-7.08||u>(z>-2.4?1.29:1.45))return false
     }
-    return ![[1.77,.62,.49],[4.62,-1.92,1.7],[6.27,1.68,1.25],[7.19,-3.85,2.05],
+    return ![[1.76,-.74,.34],[2.28,-.136,.38],[2.72,.47,.36],[9.1,-1.33,.39],[7.27,-1.33,.39],[5.45,-1.33,.39],[4.62,-1.92,1.7],[6.27,1.68,1.25],[7.19,-3.85,2.05],
       [9.95,-1.33,.54],[9.11,-3.63,.53],[2.71,.91,.52],[4.5,3.51,.52],[2.85,8.61,.52],
       [5,11.41,1.88],[4.01,-7.48,1.38],[6.04,-6.43,.96]].some(([a,b,r])=>inside(u,z,a,b,r))
   }
   const i=area(x,z)
   if(i>=0){
     const [a,b]=ports[i],dx=x-a,dz=z-b
-    if(i===0&&inside(dx,dz,0,-2,2.26))return false
-    if(i===1&&(inside(dx,dz,0,-1.65,2.22)||inside(dx,dz,-3.3,.84,1.35)||inside(dx,dz,3.72,-1.8,1.35)))return false
+    if(i===0&&(inside(dx,dz,0,-2,2.26)||inside(dx,dz,-3.11,-.42,1.67)))return false
+    if(i===1&&(inside(dx,dz,2.218,2.056,.87)||inside(dx,dz,0,-1.65,2.22)||inside(dx,dz,-3.3,.84,1.35)||inside(dx,dz,3.72,-1.8,1.35)))return false
     if(i===2&&inside(dx,dz,0,-1,3.28))return false
     if(i===3&&((Math.abs(dx)<2.91&&Math.abs(dz+1.47)<2.91)||inside(dx,dz,-3.56,1.43,1.59)))return false
     if(Math.hypot(dx,dz)<6.58)return true
@@ -41,46 +46,37 @@ export function advance(position,dx,dz){
     else if(canWalk(x,z+b))position.z+=b
   }
 }
-// The native loader is shared with Three.js. Inline bytes are only used in the offline build.
-export async function model(name,signal){
-  const inline=globalThis.academyModels?.[name]
-  let ab
-  if(inline)ab=Uint8Array.from(atob(inline),c=>c.charCodeAt(0)).buffer
-  else{
-    const res=await fetch('models/'+name+'.glb',{signal})
-    if(!res.ok)throw Error('模型读取失败 '+name)
-    ab=await res.arrayBuffer()
-  }
-  return new T.GLTFLoader().parseAsync(ab,'')
-}
 export function setUp(campus,student,night,style){
-  const scene=new T.Scene(),avatar=student.scene
-  const camera=new T.PerspectiveCamera(52,1,.052,136)
-  const mixer=new T.AnimationMixer(avatar)
-  const actions=Object.fromEntries(student.animations.map(clip=>[clip.name,mixer.clipAction(clip)]))
-  const sun=new T.DirectionalLight(night?0xffdda7:0xffedd6,night?2.14:2.52)
-  sun.position.set(-11,18,8)
-  sun.castShadow=true
-  Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.2,far:62})
-  sun.shadow.mapSize.set(1024,1024)
-  sun.shadow.bias=-.00032
-  sun.shadow.normalBias=.023
-  const warm=new T.PointLight(0xffbf71,38,9)
-  warm.position.set(0,3,-4)
-  const sky=new T.HemisphereLight(night?0xbac9ff:0xfff6ec,night?0x977bdc:0xbcccf6,night?1.42:1.82)
-  scene.fog=new T.Fog(night?0x7860c0:0xd1f1ff,22,68)
-  scene.add(campus.scene,avatar,sun,sun.target,sky,warm)
-  const swatches=[null,0x13aa78,0x8254e7,0xd22e4b,0x28cae1]
+  const scene=new T.Scene(),player=performer(student,style)
+  const camera=new T.PerspectiveCamera(55,1,.045,135)
+  const {sun}=placeLighting(scene,night,true)
+  scene.fog=new T.Fog(night?0x8570bd:0xd1efff,21,64)
+  scene.add(campus.scene,player.avatar)
   campus.scene.traverse(o=>{
     if(o.isMesh){o.receiveShadow=true;o.castShadow=true}
   })
-  avatar.traverse(o=>{
-    if(!o.isMesh)return
-    o.frustumCulled=false
-    o.castShadow=true
-    if(style&&['Blue','Plum','Violet'].includes(o.material.name))o.material.color.setHex(swatches[style])
-  })
-  return {scene,camera,avatar,actions,mixer,sun}
+  return {scene,camera,...player,player,sun}
+}
+function level(p){
+  if(p.z<-.5&&Math.abs(p.x)<1.6)return .145
+  if(Math.hypot(p.x,p.z-3.22)<3.93)return .135
+  return Math.hypot(p.x,p.z)>11 ? .083 : .052
+}
+
+// Probe only walls near the camera boom. Testing every decorative triangle
+// of the campus each frame made camera control expensive on tablets.
+export function cameraArm(aim,dir,distance){
+  const base=Math.min(distance,.85)
+  for(let t=base;t<=distance;t+=.113){
+    const x=Math.abs(aim.x+dir.x*t),z=aim.z+dir.z*t,y=aim.y+dir.y*t
+    if(y<.22)return t-.12
+    if(z<-.58&&z>-8.34&&y<6.4){
+      if(x<4.75&&(z<-7.55||x>1.83||z>-1.59&&y>3.5))return Math.max(.74,t-.19)
+    }
+    if(y<7&&(inside(x,z,4.62,-1.92,1.51)||inside(x,z,7.19,-3.85,1.9)))return Math.max(.74,t-.21)
+    if((z>1.2||x>10)&&Math.hypot(x,z)>21&&!canWalk(aim.x+dir.x*t,z)&&area(aim.x+dir.x*t,z)>=0&&y<4.9)return Math.max(.8,t-.15)
+  }
+  return distance
 }
 
 // Rasterize posed vertices with the map's depth buffer when WebGL2 is unavailable.
@@ -96,32 +92,49 @@ function software(ctx,scene){
     geom.setIndex(o.geometry.index)
     geom.setAttribute('position',o.isSkinnedMesh?pos.clone():pos)
     const colors=new Float32Array(pos.count*3)
-    const c=o.material.color
+    const c=o.material.color,attr=o.geometry.attributes.color
     for(let i=0;i<pos.count;i++){
       const shade=.54+.67*Math.max(0,v.fromBufferAttribute(normal,i).dot(light))
-      colors[i*3]=c.r*shade;colors[i*3+1]=c.g*shade;colors[i*3+2]=c.b*shade+.014
+      colors[i*3]=c.r*shade*(attr?attr.getX(i):1)
+      colors[i*3+1]=c.g*shade*(attr?attr.getY(i):1)
+      colors[i*3+2]=c.b*shade*(attr?attr.getZ(i):1)+.014
     }
     geom.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     const mesh=new T.Mesh(geom)
     mesh.matrixAutoUpdate=false
     mesh.matrix.copy(o.matrixWorld)
-    projected.add(mesh);sources.push([o,mesh])
+    // Cache a skinning transform for each joint. Rigid vertices avoid the
+    // generic four-weight path while cloth and expressions keep full blending.
+    const quick=o.isSkinnedMesh&&!o.morphTargetInfluences&&o.geometry.attributes.skinWeight
+    const bones=quick?o.skeleton.bones.map(()=>new T.Matrix4()):null
+    projected.add(mesh);sources.push([o,mesh,bones])
   })
+  const view=new T.Matrix4(),frustum=new T.Frustum()
   let buffer
   return cam=>{
     scene.updateMatrixWorld(true)
     cam.updateMatrixWorld()
-    for(const [o,m] of sources){
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    for(const [o,m,bones] of sources){
+      let root=o
+      while(root.visible&&root.parent)root=root.parent
+      m.visible=root.visible
+      if(!m.visible)continue
       if(o.isSkinnedMesh){
         m.matrix.copy(o.matrixWorld)
-        const pos=m.geometry.attributes.position
+        const pos=m.geometry.attributes.position,src=o.geometry.attributes
+        if(bones)for(let j=0;j<bones.length;j++){
+          bones[j].multiplyMatrices(o.skeleton.bones[j].matrixWorld,o.skeleton.boneInverses[j])
+            .multiply(o.bindMatrix).premultiply(o.bindMatrixInverse)
+        }
         for(let i=0;i<pos.count;i++){
-          o.getVertexPosition(i,v)
+          if(bones&&src.skinWeight.getX(i)===1)v.fromBufferAttribute(src.position,i).applyMatrix4(bones[src.skinIndex.getX(i)])
+          else o.getVertexPosition(i,v)
           pos.setXYZ(i,v.x,v.y,v.z)
         }
       }else{
-        if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere()
-        m.visible=cam.position.distanceTo(o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld))<36+o.geometry.boundingSphere.radius
+        m.matrix.copy(o.matrixWorld)
+        m.visible=frustum.intersectsObject(o)
       }
     }
     if(!buffer||buffer.width!==canvas.width||buffer.height!==canvas.height)buffer=ctx.createImageData(canvas.width,canvas.height)
@@ -130,56 +143,56 @@ function software(ctx,scene){
   }
 }
 
-export async function explore({host,renderer,hero,style,signal,ui,location,exitTo}){
-  const [campus,student]=await Promise.all([model('Archipelago',signal),model(hero?'Maiqi':'Yize',signal)])
+export async function explore({host,renderer,hero,style,signal,ui,location,exitTo,notify}){
+  const [campus,student]=await Promise.all([
+    renderer?model('Archipelago',signal):model('Atlas',signal).catch(()=>model('Archipelago',signal)),
+    model(hero?'Maiqi':'Yize',signal)])
   if(signal.aborted)return
-  const {scene,camera,avatar,actions,mixer,sun}=setUp(campus,student,hero,style)
+  const {scene,camera,player,sun}=setUp(campus,student,hero,style)
+  const {avatar,mixer}=player
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false
+  const sky=renderer&&atmosphere(scene)
+  const flares=renderer&&charm(scene,player,hero)
+  const wisp=renderer&&guide(scene)
+  if(renderer)regalia(avatar,hero)(style)
+  const rotors=[],balloons=[]
+  campus.scene.traverse(o=>{
+    if(/^(Windmill.*pivot|Waterwheel)$/i.test(o.name))rotors.push(o)
+    if(/^Scouting_balloon_(-?1)$/i.test(o.name))balloons.push([o,o.position.y])
+  })
+  const globe=campus.scene.getObjectByName('Celestial_orrery')
   scene.updateMatrixWorld(true)
   const canvas=host.querySelector('canvas')
-  const drawCPU=renderer?null:software(canvas.getContext('2d'),scene)
-  const keys=new Set(),stick={x:0,y:0}
-  const fingers=new Map()
-  let stickId,paused=false,animation,locked=0,previous=0,raf=0,yaw=0,pitch=.235,distance=5.15,where=-99
+  let drawCPU
+  function rebuild(){if(!renderer)drawCPU=software(canvas.getContext('2d'),scene)}
+  rebuild()
+  const keys=new Set(),stick={x:0,y:0},fingers=new Map()
+  let stickId,paused=false,previous=0,raf=0,yaw=0,pitch=.065,distance=4.05,where=-99
+  let flyIn=reduced?0:1,portrait=false,focus=0,idle=0,lastPaint=0
   const pos=avatar.position
   pos.set(0,.125,7.19)
   avatar.rotation.y=Math.PI
-  const aim=new T.Vector3(),dir=new T.Vector3(),ray=new T.Raycaster()
+  const aim=new T.Vector3(),dir=new T.Vector3()
   const pointer=ui.querySelector('.thumb'),knob=pointer.firstElementChild
-  const clouds=new T.Group()
+  const pixelCap=()=>Math.min(1.45,window.devicePixelRatio||1,Math.sqrt(2350000/Math.max(1,host.clientWidth*host.clientHeight)))
+  let ratio=pixelCap(),slow=0,fast=0
   if(renderer){
     renderer.shadowMap.enabled=true
     renderer.shadowMap.type=T.PCFSoftShadowMap
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.45))
-    const geo=new T.SphereGeometry(1,12,8)
-    const mat=new T.MeshLambertMaterial({color:hero?0xa49be7:0xffffff})
-    for(let j=0;j<66;j++){
-      const a=j*2.4, r=8+(j*13%34)
-      const c=new T.Mesh(geo,mat)
-      c.position.set(r*Math.sin(a),-9+3*Math.sin(j*3.1),r*Math.cos(a))
-      c.scale.set(4+j%5,3.55,4+j%3);clouds.add(c)
-    }
-    scene.add(clouds)
+    renderer.setPixelRatio(ratio)
   }
-  const magic=new T.Group()
-  if(renderer){
-    const geo=new T.OctahedronGeometry(.058)
-    const mat=new T.MeshBasicMaterial({color:0xffdf55})
-    for(let i=0;i<20;i++)magic.add(new T.Mesh(geo,mat))
-    scene.add(magic)
+  const party=social({scene,player,hero,style,ui,signal,renderer,rebuild,notify,step:advance,gesture,level,walkable:canWalk})
+  function gesture(name){
+    if(paused||signal.aborted||party.editing||player.locked&&['Cast','Jump'].includes(player.name))return
+    const pose=poses.some(([id])=>name===id)
+    if(pose)avatar.rotation.y=yaw
+    if(!reduced)portrait=pose
+    player.play(name,true);party.act(name)
   }
-  function change(name,oneshot=false){
-    if(animation===name&&!oneshot)return
-    if(animation)actions[animation].fadeOut(.136)
-    const a=actions[name]
-    animation=name
-    a.reset().fadeIn(.136)
-    if(oneshot){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;locked=a.getClip().duration-.11}
-    a.play()
-  }
-  function gesture(name){if(!locked&&!paused)change(name,true)}
   function listen(el,type,fn,options={}){el.addEventListener(type,fn,{...options,signal})}
   listen(window,'keydown',e=>{
-    if(paused||e.repeat)return
+    if(paused||party.editing||e.repeat||e.target?.tagName==='INPUT')return
+    if(/^Digit[1-8]$/.test(e.code))gesture(poses[Number(e.code.slice(5))-1][0])
     if(e.code==='Space'){e.preventDefault();gesture('Jump')}
     if(e.code==='KeyF')gesture('Cast')
     if(e.code==='KeyE'&&where>=0)exitTo(where)
@@ -203,6 +216,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
   listen(pointer,'lostpointercapture',()=>{stickId=null;stick.x=stick.y=0;knob.style.transform='none'})
   listen(ui,'pointerdown',e=>{
     if(e.target!==ui)return
+    if(party.close())return
     ui.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
   })
@@ -226,7 +240,10 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     const w=host.clientWidth,h=host.clientHeight
     if(!w||!h)return
     camera.aspect=w/h;camera.updateProjectionMatrix()
-    if(renderer)renderer.setSize(w,h,false)
+    if(renderer){
+      if(ratio>pixelCap()){ratio=pixelCap();renderer.setPixelRatio(ratio)}
+      renderer.setSize(w,h,false)
+    }
     else{
       const ratio=Math.min(1,Math.sqrt(490000/(w*h)))
       canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
@@ -239,15 +256,28 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     if(signal.aborted)return
     raf=requestAnimationFrame(frame)
     if(paused||document.hidden||now-previous<(renderer?16:45))return
-    const dt=Math.min((now-previous)/1000,.1)
+    const gap=now-previous,dt=Math.min(gap/1000,.1)
+    if(renderer&&gap<170&&gap>0){
+      slow=gap>35?slow+1:Math.max(0,slow-.54)
+      fast=gap<21?fast+1:0
+      if(slow>18){
+        slow=0
+        if(ratio>.88){ratio=Math.max(.86,ratio*.81);renderer.setPixelRatio(ratio)}
+        else renderer.shadowMap.enabled=false
+      }else if(fast>200&&ratio<pixelCap()){
+        ratio=Math.min(pixelCap(),ratio+.1);renderer.setPixelRatio(ratio);fast=0
+      }
+    }
     previous=now
     const right=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+stick.x
     const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')-stick.y
     const length=Math.hypot(right,forward)
     const run=pressed('ShiftLeft','ShiftRight')||Math.hypot(stick.x,stick.y)>.85
-    const moving=length>.08&&animation!=='Cast'
-    locked=Math.max(0,locked-dt)
-    if(!locked)change(moving?(run?'Run':'Walk'):'Idle')
+    const moving=length>.08&&!party.editing&&player.name!=='Cast'
+    if(moving&&player.locked&&player.name!=='Jump')player.play('Walk')
+    if(moving||!player.locked)portrait=false
+    const target=portrait?(['Wink','Wonder','Smile','Think'].includes(player.name)?1:.39):0
+    focus+=(target-focus)*(1-Math.exp(-8*dt))
     if(moving){
       const dx=right*Math.cos(yaw)-forward*Math.sin(yaw)
       const dz=-right*Math.sin(yaw)-forward*Math.cos(yaw)
@@ -256,39 +286,50 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
       const a=Math.atan2(dx,dz)-avatar.rotation.y
       avatar.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*15)
     }
-    pos.y=pos.z<-.5&&Math.abs(pos.x)<1.6 ? .121 : Math.hypot(pos.x,pos.z-3.22)<3.93 ? .135 : Math.hypot(pos.x,pos.z)>11 ? .083 : .042
+    pos.y=level(pos)
     const next=area(pos.x,pos.z)
     const site=next>=0?next:Math.abs(pos.x)<1.45&&pos.z<1.4&&pos.z>-7.2?4:-1
     if(where!==site){where=site;location(site)}
-    mixer.update(dt)
-    magic.visible=animation==='Cast'
-    if(magic.visible)magic.children.forEach((o,i)=>{
-      const a=now*.005+i*2.39
-      o.position.set(pos.x+Math.sin(a)*.79,.44+((i*.13+now*.001)%1.65),pos.z+Math.cos(a)*.79)
-    })
-    aim.copy(pos);aim.y+=1.11
-    dir.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
-    ray.set(aim,dir);ray.far=distance
-    const hit=ray.intersectObject(campus.scene,true)[0]
-    const arm=hit?Math.max(.64,hit.distance-.26):distance
+    player.tick(dt,moving?(run?'Run':'Walk'):'Idle')
+    const duo=party.tick(now,dt)
+    if(renderer){
+      sky(reduced?0:now,hero)
+      flares(now,duo)
+      wisp(reduced?0:now,pos)
+    }
+    if(!reduced){
+      if(globe)globe.rotation.y=now*.00057
+      for(const rotor of rotors)rotor.rotation.z=now*.00074
+      for(const [b,h] of balloons)b.position.y=h+.5*Math.sin(now*.00082+h)
+    }
+    aim.copy(pos)
+    const normalHeight=hero?1.15:1.055
+    aim.y+=normalHeight+focus*(hero?.15:.085)
+    flyIn=Math.max(0,flyIn-dt*(moving||dragging()||portrait?2.9:.35))
+    const reveal=flyIn*flyIn*(3-2*flyIn)
+    aim.y+=2.18*reveal
+    const tilt=pitch*(1-focus)+focus*.065-.17*reveal
+    dir.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt))
+    const boom=distance*(1-focus)+focus*1.34+reveal*3.5
+    const arm=cameraArm(aim,dir,boom)
     camera.position.copy(aim).addScaledVector(dir,arm)
-    avatar.visible=arm>1
+    avatar.visible=arm>.8||portrait
     camera.lookAt(aim)
     if(renderer){
       sun.target.position.copy(pos);sun.position.set(-11,18,8).add(pos)
       renderer.render(scene,camera)
-    }else drawCPU(camera)
+    }else{
+      idle=moving||player.locked||dragging()||portrait?0:idle+dt
+      if(idle<.33||now-lastPaint>120){drawCPU(camera);lastPaint=now}
+    }
   }
-  change('Idle')
+  function dragging(){return fingers.size>0}
   frame(performance.now())
   signal.addEventListener('abort',()=>{
     cancelAnimationFrame(raf);observer.disconnect()
     mixer.stopAllAction();mixer.uncacheRoot(avatar)
-    const resources=new Set()
-    scene.traverse(o=>{if(o.isMesh){resources.add(o.geometry);resources.add(o.material);if(o.skeleton)resources.add(o.skeleton)}})
-    resources.forEach(r=>r.dispose())
-    sun.shadow.dispose()
+    releaseScene(scene)
     if(renderer){renderer.shadowMap.enabled=false;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75))}
   },{once:true})
-  return {gesture,freeze(v){paused=v;release();previous=performance.now()},home(){pos.set(0,.1,7.19);yaw=0;pitch=.235;distance=5.15;avatar.rotation.y=Math.PI}}
+  return {gesture,close:party.close,freeze(v){paused=v;release();previous=performance.now()},home(){pos.set(0,.1,7.19);yaw=0;pitch=.065;distance=4.05;avatar.rotation.y=Math.PI;flyIn=reduced?0:1}}
 }

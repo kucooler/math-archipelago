@@ -1,4 +1,11 @@
 const paths={
+  laugh:'<circle cx="12" cy="12" r="9"/><path d="M6 10q2-4 4 0m4 0q2-4 4 0M7 14q5 8 10 0z"/>',
+  wink:'<circle cx="12" cy="12" r="9"/><path d="M6 10q2-4 4 0m5-1h1m-8 5q4 6 8 0"/>',
+  wonder:'<circle cx="12" cy="12" r="9"/><path d="M7 9h1m8 0h1"/><circle cx="12" cy="15" r="2.5"/>',
+  hand:'<path d="m5 14-2-6q0-2 2-1l3 5-2-8q1-2 2-1l3 8-1-9q1-1 2 0l2 9 1-7q2-1 2 1v9l3-3q3 0 1 3l-5 7Q7 24 5 14Z"/>',
+  music:'<path d="M8 17V6l12-3v12M8 10l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/>',
+  bow:'<circle cx="10" cy="6" r="3"/><path d="m4 14 10-5 5 4-1 8m-4-11-2 8-5 1"/>',
+  jump:'<circle cx="13" cy="4" r="2"/><path d="m3 6 8 3 9-5M11 9l2 5-7 6m6-6 6 2-1 5"/>',
   castle:'<path d="M3 21V8h5v4h8V8h5v13H3Zm6 0v-5q3-4 6 0v5M2 8l3-6 4 6m6 0 4-6 3 6M12 11V3l3 1-3 2"/>',
   home:'<path d="M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7"/>',
   focus:'<circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',

@@ -1,3 +1,4 @@
+import {socialUI} from './social.js'
 import {explore} from './roam.js'
 import {outfits,wardrobe,equip} from './wardrobe.js'
 import {games,people,missions,questions,shuffle,options,fresh,rollover,remaining,winStars,claim,mark,order,decide,hashPin} from './learning.js'
@@ -260,6 +261,7 @@ function parents(){
     '<form id="timeForm" class="row"><label class="stretch">每日限时（分钟）<input name="limit" type="number" min="1" max="180" step="1" required value="'+p.limit+'"></label><button class="primary compact">保存</button></form>'+
     '<div class="actions">'+btn('lock',p.paused?'恢复游戏':'暂停游戏','soft')+btn('extra','今天加 5 分钟','soft')+'</div>'+
     '<label class="guard"><input type="checkbox" id="guard" '+(data.guard?'checked':'')+'>切换角色时验证家长 PIN</label>'+
+    '<label class="guard"><input type="checkbox" id="allowPair" '+(p.noPair?'':'checked')+'>允许'+people[admin].name+'与另一台设备联机</label>'+
     '<h3>兑换审核</h3>'+orders(p,true)+'<h3>学习概览</h3>'+stats(p)+note('累计答对 '+p.correct+' / '+p.total+' 题，待复习 '+p.wrong.length+' 题。')+
     '<details><summary>最近挑战</summary>'+history(p)+'</details>'+
     '<details><summary>编辑家庭奖励</summary><form id="prizeForm">'+data.prizes.map((r,i)=>'<div class="row"><input aria-label="奖励名称" name="name'+i+'" value="'+esc(r.title)+'" required maxlength="18"><input aria-label="兑换星星" type="number" min="1" max="9999" required name="price'+i+'" value="'+r.cost+'"></div>').join('')+'<button class="primary wide">保存奖励</button></form></details>'+
@@ -386,7 +388,7 @@ async function beginWalk(){
     btn('pause',ico('pause'),'circle walkPause')+'<span class="pill district">星趣学院</span>'+timer()+btn('respawn','回广场','pill')+'</header>'+
     '<div class="loadingWorld" role="status">正在飞往星趣学院…</div>'+
     '<div class="thumb" role="group" aria-label="移动摇杆"><i></i></div>'+
-    '<div class="emotes">'+btn('cast','施法','circle')+btn('jump','跳跃','circle')+'</div>'+
+    socialUI(p.noPair)+'<div class="emotes"><button class="circle" data-fun="poses">'+ico('laugh')+'动作</button>'+btn('cast',ico('star')+'施法','circle')+btn('jump',ico('jump')+'跳跃','circle')+'</div>'+
     '<div class="destination">'+btn('enterPort','进入','primary')+'</div>'+
     '<p class="walkHelp">WASD 移动 · Shift 跑步 · 拖动转向 · 空格跳跃 · F 施法</p>'
   $('.walkPause').setAttribute('aria-label','暂停探索')
@@ -394,7 +396,7 @@ async function beginWalk(){
   updateClock()
   try{
     const handle=await explore({host:$('#scene'),renderer:world.renderer,hero:data.current,style:p.look,
-      signal:controller.signal,ui:play,exitTo:exitWalkTo,location(site){
+      signal:controller.signal,ui:play,exitTo:exitWalkTo,notify,location(site){
         active.site=site
         $('.district').textContent=site===4?'学院图书馆':site>=0?games[site].title:'星趣学院'
         $('.destination').hidden=site<0
@@ -537,6 +539,7 @@ document.addEventListener('submit',e=>{
   }
 })
 document.addEventListener('change',e=>{
+  if(e.target.id==='allowPair'&&unlocked){data.profiles[admin].noPair=!e.target.checked;save()}
   if(e.target.id==='guard'&&unlocked){data.guard=e.target.checked;save()}
 })
 document.addEventListener('keydown',e=>{
@@ -548,7 +551,10 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(e.repeat)return
-  if(active.roaming){if(e.key==='Escape')active.loading?clean():pause();return}
+  if(active.roaming){
+    if(e.key==='Escape'&&!active.handle?.close())active.loading?clean():pause()
+    return
+  }
   if(e.key==='ArrowRight'&&!active.deck){e.preventDefault();actions.next();return}
   if(e.key==='Escape')pause()
   else if(/^[123]$/.test(e.key)&&!active.deck)answer(+e.key-1)

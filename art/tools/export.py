@@ -10,7 +10,7 @@ import bpy
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / 'dist' / 'models'
 NAMES = ['Yize', 'Maiqi', 'Archipelago']
-CLIPS = {'Idle', 'Walk', 'Run', 'Jump', 'Cast'}
+CLIPS = {'Idle', 'Walk', 'Run', 'Jump', 'Cast', 'Wave', 'Cheer', 'Dance', 'Think', 'Bow'}
 
 
 def validate_glb(path, student):
@@ -52,7 +52,7 @@ def process(name, check_only):
     if student:
         rig = scene.objects[name]
         if rig.type != 'ARMATURE' or not CLIPS <= {t.name for t in rig.animation_data.nla_tracks}:
-            raise ValueError(f'{name}: keep the rig and all five NLA tracks')
+            raise ValueError(f'{name}: keep the rig and all ten NLA tracks')
         rig.animation_data.action = None
         selected.append(rig)
     scene.frame_set(1)

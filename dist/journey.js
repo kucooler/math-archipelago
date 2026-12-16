@@ -1,3 +1,5 @@
+import {improveMap,improveRoom} from './gallery.js'
+import {releaseScene} from './stage.js'
 import * as T from './three.min.js'
 import {xyz,group,raster} from './studio.js'
 import {land,blades,bridge,cloud,balloon} from './landmarks.js'
@@ -135,7 +137,7 @@ export function createJourney(host,renderer){
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     if(outdoor){
-      outdoor.layout(camera.aspect)
+      outdoor.layout(camera.aspect);outdoor.align?.()
       if(landId===4)inside=true
       const target=desired(landId)
       reference=target.radius
@@ -149,22 +151,32 @@ export function createJourney(host,renderer){
   function visit(id,child,style){
     const replace=kid!==child
     if(replace){
-      if(outdoor)release(outdoor.scene)
-      if(indoor)release(indoor.scene)
+      if(outdoor)releaseScene(outdoor.scene)
+      if(indoor)releaseScene(indoor.scene)
       indoor=null
       kid=child
       outdoor=islands(!!kid)
-      outdoor.layout(camera.aspect)
+      const current=outdoor
+      improveMap(current,kid,!!renderer,()=>dirty=true,()=>outdoor===current).catch(e=>console.warn('Atlas unavailable',e.message))
+      outdoor.layout(camera.aspect);outdoor.align?.()
       pose=defaultPose()
       touched=false
     }
     if(id===4){
-      if(!indoor)indoor=room(kid,style)
+      if(!indoor){
+        indoor=room(kid,style);indoor.style=style
+        const current=indoor
+        if(renderer)improveRoom(current,kid,()=>dirty=true,()=>indoor===current).catch(e=>console.warn('Portrait unavailable',e.message))
+      }
       else if(look!==style){
+        indoor.style=style
+        if(indoor.choose)indoor.choose(style)
+        else{
         indoor.scene.remove(indoor.actor)
         indoor.actor.geometry.dispose()
         indoor.actor=hero(kid,style)
         indoor.scene.add(indoor.actor)
+        }
       }
       look=style
     }
@@ -269,7 +281,7 @@ export function createJourney(host,renderer){
     requestAnimationFrame(frame)
     if(!visible||document.hidden||!outdoor||!w||!h)return
     const animate=renderer&&!reduced&&!document.querySelector('dialog[open]')
-    if(!dirty&&!move&&!animate)return
+    if(!dirty&&!move&&(!animate||document.hidden))return
     if(t-prevTime<(renderer?24:35))return
     const dt=Math.min(65,t-prevTime)
     prevTime=t
@@ -290,7 +302,12 @@ export function createJourney(host,renderer){
         indoor.actor.scale.y=1+Math.sin(spin*2.8)*.007
       }
     }
+    outdoor.sky?.(reduced?0:t,kid)
+    if(outdoor.light)outdoor.light.position.copy(outdoor.sites[4].root.position).add(xyz(0,.83,-.77))
+    if(animate&&outdoor.rotor)outdoor.rotor.rotation.z=spin*.53
+    if(animate&&outdoor.brass)outdoor.brass.rotation.y=spin*.55
     if(inside){
+      if(indoor.player)indoor.player.tick(reduced?0:dt*.001)
       const slim=w<730||w/h<1.12
       camera.fov=slim?45:41
       camera.setViewOffset(w,h,slim?0:w*.14,slim?h*.094:-h*.022,w,h)
@@ -300,6 +317,11 @@ export function createJourney(host,renderer){
     }
     aim(camera,pose)
     const scene=inside?indoor.scene:outdoor.scene
+    if(inside&&indoor.player){
+      // Orbit the student even where bookshelves would occlude a rear view.
+      indoor.player.avatar.rotation.y=-pose.yaw
+      aim(camera,{...pose,yaw:0})
+    }
     if(dirty||move)labels()
     if(renderer)renderer.render(scene,camera)
     else{raster(scene,camera,canvas.width,canvas.height,buffer.data);ctx.putImageData(buffer,0,0)}

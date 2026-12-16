@@ -3,7 +3,7 @@ import {build} from 'esbuild'
 const read=file=>readFileSync('dist/'+file,'utf8')
 const base64=file=>readFileSync('dist/'+file).toString('base64')
 const images=Object.fromEntries(readdirSync('dist/art').map(name=>['art/'+name,'data:image/webp;base64,'+base64('art/'+name)]))
-const models=Object.fromEntries(['Archipelago','Yize','Maiqi'].map(name=>[name,base64('models/'+name+'.glb')]))
+const models=Object.fromEntries(['Archipelago','Atlas','Yize','Maiqi'].map(name=>[name,base64('models/'+name+'.glb')]))
 const html=read('index.html')
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+read('style.css')+'</style>')
   .replace(/art\/[\w-]+\.webp/g,m=>images[m])
@@ -18,6 +18,6 @@ const bundle=await build({
 })
 const js=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const result=html.replace('<script type="module" src="app.js"></script>',()=>
-  '<script>globalThis.academyModels='+JSON.stringify(models)+';'+js+'</script>\n<!-- '+read('three-LICENSE.txt')+' -->')
+  '<script>globalThis.academyModels='+JSON.stringify(models)+';'+js+'</script>\n<!-- '+[read('three-LICENSE.txt'),read('meshopt-LICENSE.txt'),read('peer-LICENSE.txt')].join('\n')+' -->')
 if(/(?:src|href)="(?:art|\.\/)|url\(art|<script type="module"/.test(result))throw Error('unexpected external reference')
 writeFileSync(process.argv[2]||'Star-Academy.html',result)

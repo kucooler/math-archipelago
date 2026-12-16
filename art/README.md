@@ -11,12 +11,14 @@
 | [Archipelago.blend](blender/Archipelago.blend) | 10 外墙、11 塔楼与星盘、12 图书馆、13 广场、20–23 四座游戏岛 | [全景](previews/Archipelago.png) · [入口](previews/Academy.png) · [室内](previews/Library.png) |
 | [Yize.blend](blender/Yize.blend) | 03 发型和护目镜、04 蓝色校服、05 装备 | [正面](previews/Yize.png) · [背面](previews/Yize-rear.png) |
 | [Maiqi.blend](blender/Maiqi.blend) | 03 发型和头饰、04 紫色校服、05 装备 | [正面](previews/Maiqi.png) · [背面](previews/Maiqi-rear.png) |
+| [Together.blend](blender/Together.blend) | 双人跑向城堡的独立镜头，含两套可编辑骨架和星光轨迹 | [双人场景](previews/Together.png) |
 
 ![主城堡](previews/Academy.png)
 
 - 场景内有 Atlas、Academy entrance、Reading hall 三台相机。在「场景属性」中切换相机。在大纲里选中物件，按 Tab 进入编辑模式，鼠标指向某个部件按 L 可选中相连的网格。材质使用 Principled BSDF，颜色和金属度可以直接调整。
-- 两名角色使用分段骨骼绑定，适合修改轮廓和配色。暂未制作面部控制器、布料模拟或手指精细绑定。按空格播放待机。切换到动画工作区，选中 01 集合的骨架，在动作编辑器切换 Idle、Walk、Run、Jump、Cast。动作在原地播放，移动由游戏控制。
-- 建议保留角色骨架的 Yize、Maiqi 名称以及五条 NLA 轨道及其名称。导出时会读取各轨道，动作编辑器中暂时预览的动作不会叠加。衣橱的探索配色对应 Blue、Plum 和 Violet 材质。
+- 两名角色使用骨骼绑定，披肩与外套通过权重跟随关节。未使用实时布料模拟，也未逐根绑定手指。按空格播放待机。切换到动画工作区，选中 01 集合的骨架，在动作编辑器切换 Idle、Walk、Run、Jump、Cast、Wave、Cheer、Dance、Think、Bow。动作在原地播放，移动由游戏控制。
+- 选择 Eye.L、Eye.R、Brow.L、Brow.R 或 Mouth，在「物体数据属性 → 形态键」调节 Smile、Think、Wonder、BlinkL 或 BlinkR。左右眼可分别控制，笑脸同时叠加双眼闭合就是大笑。[伊泽表情](previews/Yize-expressions.png) · [麦琪表情](previews/Maiqi-expressions.png)
+- 建议保留角色骨架的 Yize、Maiqi 名称以及十条 NLA 轨道及其名称。导出时会读取各轨道，动作编辑器中暂时预览的动作不会叠加。衣橱的探索配色对应 Blue、Plum 和 Violet 材质。
 - `90 ·` 开头的集合存放摄影棚或渲染背景，导出脚本会跳过。新增的普通网格请放在其他集合，并保证集合未被排除。保留角色脚下的原点和模型比例。移动建筑、桥梁或岛屿后请同步修改 [roam.js](../dist/roam.js) 的 ports 和 canWalk。Blender 的 (X, Y, Z) 转到 Three.js 为 (X, Z, −Y)。
 
 ## 将修改带回游戏
@@ -27,6 +29,8 @@
 bash scripts/export-mac.command Yize
 bash scripts/export-mac.command --check
 ```
+
+如果安装了 Node.js 22 或更新版本，首次在根目录运行 `npm ci`。导出脚本随后会自动执行游戏模型合批与 Meshopt 压缩，并为群岛生成 `Atlas.glb` 远景版本。未安装 Node.js 时仍可直接导出标准 GLB，远景会暂时使用与近景相同的精度，稍后执行 `npm run pack-models` 可以补做优化。重新编辑请使用原始 Blender 文件，游戏 GLB 已合并材质和网格。双人镜头是独立快照，直接编辑游戏角色请打开对应的角色工程。
 
 第一行只更新 `dist/models/Yize.glb`。第二行只检查三份源文件和游戏资产的结构。导出前可先用 Git 保存一份模型版本。若 Blender 不在默认位置，可在命令前设置 `BLENDER_BIN` 指向应用包中 Contents/MacOS/Blender 可执行文件。
 
@@ -49,3 +53,5 @@ git push origin main
 [概念图](references/)用于美术参考，[预览图](previews/)由当前 Blender 模型渲染。需要更新渲染图时，请在 Blender 中渲染后另存到预览目录。
 
 日常编辑使用 `export.py`。开发用的 `tools/build.py` 会从生成脚本**重建并覆盖对应的 .blend、GLB 和预览图**，只在准备恢复程序生成的初始造型时使用。支持的参数为小写 yize、maiqi、islands。
+
+双人场景可用 `art/tools/duo.py` 从三份已保存的源工程重新装配，重新运行会覆盖 Together.blend 和对应预览。使用 `art/tools/portrait_gallery.py` 可重画四联表情预览。

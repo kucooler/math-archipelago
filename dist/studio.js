@@ -107,9 +107,12 @@ export function bake(model,night=false){
 // Software depth buffer for devices without WebGL 2. Uses the same camera,
 // mesh vertices and triangle indices as the GPU path. No scene bitmaps.
 const srgb=Float32Array.from({length:1025},(_,i)=>255*(i<3.206?12.92*i/1024:1.055*Math.pow(i/1024,1/2.4)-.055))
+const projections=new WeakMap(),depths=new WeakMap()
 export function raster(scene,camera,width,height,output=new Uint8ClampedArray(width*height*4)){
   output.fill(0)
-  const depth=new Float32Array(width*height).fill(Infinity)
+  let depth=depths.get(output)
+  if(!depth||depth.length!==width*height){depth=new Float32Array(width*height);depths.set(output,depth)}
+  depth.fill(Infinity)
   camera.updateMatrixWorld()
   scene.updateMatrixWorld()
   const vp=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
@@ -118,7 +121,8 @@ export function raster(scene,camera,width,height,output=new Uint8ClampedArray(wi
     if(!o.isMesh)return
     const geom=o.geometry,ids=geom.index.array
     const coord=geom.attributes.position.array,colors=geom.attributes.color.array
-    const verts=new Float32Array(coord.length)
+    let verts=projections.get(geom)
+    if(!verts||verts.length!==coord.length){verts=new Float32Array(coord.length);projections.set(geom,verts)}
     const a=m.multiplyMatrices(vp,o.matrixWorld).elements
     for(let i=0;i<coord.length;i+=3){
       const x=coord[i],y=coord[i+1],z=coord[i+2]
