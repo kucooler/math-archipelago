@@ -6,6 +6,7 @@
   "scripts": {
     "start": "python3 -m http.server 3000 --directory dist",
     "test": "node --test",
+    "offline": "node scripts/offline.js",
     "vendor": "esbuild three.js --bundle --minify --format=esm --outfile=dist/three.min.js && cp node_modules/three/LICENSE dist/three-LICENSE.txt"
   },
   "dependencies": {"three":"0.180.0"},

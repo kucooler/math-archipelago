@@ -1,2 +1,4 @@
 export { WebGLRenderer, Scene, PerspectiveCamera, Group, Vector3, Mesh, CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, ConeGeometry, ExtrudeGeometry, Shape, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, Raycaster, CanvasTexture, SRGBColorSpace, Color, MathUtils, Vector2, DoubleSide, CircleGeometry, IcosahedronGeometry, DodecahedronGeometry, OctahedronGeometry, Matrix4, Matrix3, BufferGeometry, Float32BufferAttribute } from 'three'
 export { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+export { AnimationMixer, LoopOnce, Fog, Box3, Clock, PointLight, PCFSoftShadowMap, Object3D, MeshLambertMaterial, AdditiveBlending, Quaternion, FrontSide, Sphere } from 'three'
+export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'

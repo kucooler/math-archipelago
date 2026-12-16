@@ -202,7 +202,7 @@ export function createWorld(host){
   }
   function frame(now){
     requestAnimationFrame(frame)
-    if(mode==='map'||document.hidden||paused||now-last<24)return
+    if(mode==='map'||mode==='roam'||document.hidden||paused||now-last<24)return
     const dt=Math.min(.06,(now-last)/1000), t=reduce?0:now/1000
     last=now
     particles.children.forEach(({userData:d,position,material,scale},i)=>{
@@ -248,5 +248,5 @@ export function createWorld(host){
   }
   show()
   requestAnimationFrame(frame)
-  return {tour,show,choose,flip,freeze(value){paused=value}}
+  return {renderer,tour,show,choose,flip,freeze(value){paused=value}}
 }

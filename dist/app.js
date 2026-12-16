@@ -1,3 +1,4 @@
+import {explore} from './roam.js'
 import {outfits,wardrobe,equip} from './wardrobe.js'
 import {games,people,missions,questions,shuffle,options,fresh,rollover,remaining,winStars,claim,mark,order,decide,hashPin} from './learning.js'
 import {createWorld,symbols} from './world.js'
@@ -80,7 +81,7 @@ function navigation(){
   const back=btn('map',ico('home')+'返回地图','pill back')
   const tips='<span class="gesture">拖动旋转 · 滚轮或双指缩放</span>'
   let content=''
-  if(home)content=tips
+  if(home)content=btn('roam',ico('play')+'自由探索','launchWalk')
   else if(inside){
     const selected=outfits[preview],owned=p.owned.includes(preview),need=selected.cost-p.stars
     content=back+'<section class="closet"><h2>'+kid().name+'的衣橱</h2><div class="looks">'+
@@ -262,7 +263,7 @@ function parents(){
     '<h3>兑换审核</h3>'+orders(p,true)+'<h3>学习概览</h3>'+stats(p)+note('累计答对 '+p.correct+' / '+p.total+' 题，待复习 '+p.wrong.length+' 题。')+
     '<details><summary>最近挑战</summary>'+history(p)+'</details>'+
     '<details><summary>编辑家庭奖励</summary><form id="prizeForm">'+data.prizes.map((r,i)=>'<div class="row"><input aria-label="奖励名称" name="name'+i+'" value="'+esc(r.title)+'" required maxlength="18"><input aria-label="兑换星星" type="number" min="1" max="9999" required name="price'+i+'" value="'+r.cost+'"></div>').join('')+'<button class="primary wide">保存奖励</button></form></details>'+
-    btn('change','修改家长 PIN','soft wide')+note('只统计前台闯关时间，暂停、后台和地图浏览不计时。记录仅限本浏览器，清除站点数据会重置。'))
+    btn('change','修改家长 PIN','soft wide')+note('统计前台闯关和自由探索时间，暂停、后台和地图浏览不计时。记录仅限本浏览器，清除站点数据会重置。'))
 }
 
 function start(review=null){
@@ -363,7 +364,59 @@ function flip(i){
     if(a.matched.length===a.deck.length&&!a.paused)finish()
   },ok?360:930)
 }
+let walkController=null
+function exitWalkTo(site){
+  if(!active?.roaming||active.paused||site<0||!tick())return
+  save();clean()
+  go(site)
+  if(site!==castleId)setup(site)
+}
+async function beginWalk(){
+  const p=profile()
+  rollover(p)
+  if(p.paused||!remaining(p))return blocked()
+  if(active)return
+  const controller=new AbortController()
+  walkController=controller
+  active={roaming:true,paused:true,loading:true,site:-1}
+  map.hidden=true;play.hidden=false
+  play.className='roaming'
+  world.show('roam')
+  play.innerHTML='<header class="playHud">'+btn('exit',ico('home')+'地图','pill')+
+    btn('pause',ico('pause'),'circle walkPause')+'<span class="pill district">星趣学院</span>'+timer()+btn('respawn','回广场','pill')+'</header>'+
+    '<div class="loadingWorld" role="status">正在飞往星趣学院…</div>'+
+    '<div class="thumb" role="group" aria-label="移动摇杆"><i></i></div>'+
+    '<div class="emotes">'+btn('cast','施法','circle')+btn('jump','跳跃','circle')+'</div>'+
+    '<div class="destination">'+btn('enterPort','进入','primary')+'</div>'+
+    '<p class="walkHelp">WASD 移动 · Shift 跑步 · 拖动转向 · 空格跳跃 · F 施法</p>'
+  $('.walkPause').setAttribute('aria-label','暂停探索')
+  $('.destination').hidden=true
+  updateClock()
+  try{
+    const handle=await explore({host:$('#scene'),renderer:world.renderer,hero:data.current,style:p.look,
+      signal:controller.signal,ui:play,exitTo:exitWalkTo,location(site){
+        active.site=site
+        $('.district').textContent=site===4?'学院图书馆':site>=0?games[site].title:'星趣学院'
+        $('.destination').hidden=site<0
+        $('.walkHelp').hidden=site>=0
+        $('.destination button').textContent=site===4?'打开衣橱':'挑战'+(games[site]?.title||'')
+      }})
+    if(controller.signal.aborted)return
+    active.handle=handle;active.loading=false;active.paused=false
+    $('.loadingWorld').remove();lastTime=performance.now()
+    if(document.hidden)pause()
+  }catch(error){
+    if(controller.signal.aborted)return
+    clean()
+    notify('暂时无法加载 3D 模型，请检查网络或使用离线版。')
+    console.error(error)
+  }
+}
+
+
 function clean(){
+  walkController?.abort();walkController=null
+  play.className=''
   clearTimeout(flipTimeout)
   locationId=-1;preview=wardrobe(profile()).look
   active=null;world.show()
@@ -414,15 +467,19 @@ function tick(){
 function pause(){
   if(!active||active.paused||!tick())return
   active.paused=true;world.freeze(true);save()
-  modal('paused','冒险暂停',note('已获得的星星会保留，退出本轮后需要重新开始。')+'<div class="actions">'+btn('exit','退出本轮','soft')+btn('resume','继续挑战','primary')+'</div>',false)
+  if(active.roaming)active.handle.freeze(true)
+  modal('paused','冒险暂停',note(active.roaming?'已暂停探索和计时。':'已获得的星星会保留，退出本轮后需要重新开始。')+'<div class="actions">'+btn('exit',active.roaming?'返回地图':'退出本轮','soft')+btn('resume',active.roaming?'继续探索':'继续挑战','primary')+'</div>',false)
 }
 function resume(){
   if(!active)return
   dismiss();lastTime=performance.now()
   active.paused=false;world.freeze(false)
+  if(active.roaming)active.handle.freeze(false)
   if(active.deck&&active.deck.length===active.matched.length)finish()
 }
 const actions={
+  roam:beginWalk,jump(){active?.handle?.gesture('Jump')},cast(){active?.handle?.gesture('Cast')},
+  respawn(){active?.handle?.home()},enterPort(){exitWalkTo(active?.site)},
   visit:go,map(){go(-1)},activities,
   center(){world.tour.control('center')},closer(){world.tour.control('zoom',.84)},
   farther(){world.tour.control('zoom',1/.84)},spin(){world.tour.control('rotate',Math.PI/4)},
@@ -455,7 +512,7 @@ const actions={
     if(active.pos+1>=active.list.length)finish()
     else{active.pos++;active.answered=false;draw()}
   },
-  pause,resume,exit(){save();clean()}
+  pause,resume,exit(){if(active&&!active.paused&&!tick())return;save();clean()}
 }
 document.addEventListener('click',e=>{
   const el=e.target.closest('button[data-act]')
@@ -491,6 +548,7 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(e.repeat)return
+  if(active.roaming){if(e.key==='Escape')active.loading?clean():pause();return}
   if(e.key==='ArrowRight'&&!active.deck){e.preventDefault();actions.next();return}
   if(e.key==='Escape')pause()
   else if(/^[123]$/.test(e.key)&&!active.deck)answer(+e.key-1)

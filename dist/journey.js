@@ -308,7 +308,7 @@ export function createJourney(host,renderer){
   requestAnimationFrame(frame)
   return {visit,control,setActive(value){
     visible=value
-    if(value){dirty=true;if(renderer)renderer.setSize(w,h,false)}
+    if(value){dirty=true;if(renderer)renderer.setSize(w,h,false);else if(ctx)resize()}
     else if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height)
   }}
 }

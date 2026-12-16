@@ -398,3 +398,26 @@ summary{font-weight:800;cursor:pointer}
   .mathFeedback{width:90vw}
   .mathFeedback .explain,.mathFeedback .helper{white-space:normal;padding:5px 13px 8px}
 }
+
+/* Third person exploration */
+.launchWalk{background:linear-gradient(#2ddfbc,#069983);color:white;position:absolute;bottom:15%;left:50%;translate:-50%;height:clamp(44px,6.4vh,62px);font-size:clamp(16px,2.3vh,23px);padding:0 1.3em .16em;border:3px solid white;border-radius:99px;box-shadow:0 4px #066c76,inset 0 -4px #109380,0 6px 16px #15437155;text-shadow:0 2px 2px #04605163;white-space:nowrap}
+.launchWalk .ico{width:1.1em}
+.roaming{touch-action:none;user-select:none;cursor:grab}
+.roaming:active{cursor:grabbing}
+.roaming .district,.roaming .playHud,.roaming .timer,.walkHelp{pointer-events:none}
+.roaming .playHud button{pointer-events:auto}
+.roaming .district{display:flex;align-items:center}
+.roaming .playHud{gap:12px}
+.walkHelp,.loadingWorld{position:absolute;left:50%;bottom:3%;translate:-50%;padding:10px 19px;background:#102346b8;color:white;border-radius:20px;font-weight:700;white-space:nowrap}
+.loadingWorld{top:50%;bottom:auto;translate:-50% -50%;font-size:1.1rem}
+.thumb{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));left:4%;width:clamp(100px,15vmin,155px);aspect-ratio:1;background:#10326458;border-radius:50%;border:3px solid #ffffffbc;box-shadow:0 5px 17px #07244429;display:grid;place-items:center;cursor:move;touch-action:none}
+.thumb i{width:43%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fff,#b6eaff);box-shadow:0 4px 0 #4c82bf8f;border:2px solid white;pointer-events:none}
+.emotes{display:flex;position:absolute;bottom:max(6%,env(safe-area-inset-bottom));right:4%;align-items:flex-end;gap:15px}
+.emotes .circle{font-size:16px;width:clamp(60px,9vmin,86px);height:auto;padding:0 0 4px}
+.emotes button:last-child{background:linear-gradient(#ffce48,#ff9104);color:white;box-shadow:inset 0 -4px #e67a14,var(--shadow);margin-bottom:24px}
+.destination{position:absolute;bottom:13%;left:50%;translate:-50%}
+.destination .primary{border:2px solid white}
+@media(pointer:coarse),(max-width:900px){.walkHelp{font-size:0;padding:7px 14px;bottom:19%}.walkHelp::after{content:'左侧摇杆移动 · 拖动画面转向';font-size:14px}}
+@media(max-aspect-ratio:1.15/1){.launchWalk{bottom:auto;top:10.5%;font-size:15px;height:40px;padding-inline:16px}.walkHelp,.destination{bottom:23%}.launchWalk .ico{display:none}}
+@media(max-width:600px){.roaming .playHud{gap:5px}.roaming .pill{font-size:13px;padding-inline:8px}.roaming .pill svg{display:none}.thumb{width:96px}.emotes{gap:8px}.emotes .circle{font-size:14px;width:54px}}
+@media(max-height:530px) and (orientation:landscape){.launchWalk{height:35px;bottom:16%;font-size:14px}.walkHelp{bottom:6%}.thumb{width:84px}}
