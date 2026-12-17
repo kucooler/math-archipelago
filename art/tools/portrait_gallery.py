@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[2]
 POSES=[
     ({'Smile','BlinkR','BlinkL'},(.105,-.06,.12)),
     ({'Smile','BlinkR'},(-.03,.146,-.14)),
-    ({'Think'},(.046,-.135,.17)),
+    ({'Think','LookUp','LookRight'},(.046,-.135,.17)),
     ({'Wonder'},(.09,.071,-.25)),
 ]
 
@@ -32,7 +32,10 @@ def render_strip(name):
             if data.shape_keys:
                 data=data.copy()
                 for key in data.shape_keys.key_blocks:
-                    key.value=float(key.name in keys)
+                    closed=orig.name.startswith('Eye.') and 'Blink'+orig.name[-1] in keys
+                    key.value=float(key.name in keys and not (closed and key.name=='Smile'))
+                    if j==1 and key.name=='Smile':key.value*=.75
+                    if j==2 and key.name=='LookUp':key.value*=.72
             o=bpy.data.objects.new(orig.name+' • pose '+str(j+1),data)
             sc.collection.objects.link(o)
             o.matrix_world=shift@tilt if head else shift

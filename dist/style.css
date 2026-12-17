@@ -450,3 +450,30 @@ summary{font-weight:800;cursor:pointer}
 @media(max-width:920px){.destination,.walkHelp{bottom:25%}.posePad{bottom:30%;right:3%}.roaming .emotes{gap:7px;right:2.6%}.pairOpen{height:41px}}
 @media(max-width:540px){.roaming .emotes button{height:55px}.roaming .emotes{gap:5px}.roaming .district{max-width:90px;overflow:hidden}.pairOpen{top:calc(max(2.8%,env(safe-area-inset-top)) + 55px)}.roaming .playHud>.pill{font-size:12px}.posePad{bottom:18%}}
 @media(max-height:530px){.posePad{bottom:32%;padding:6px}.posePad button{font-size:14px;padding-block:6px}.posePad .ico{width:1.3em;height:1.3em}.walkHelp{display:none}.roaming .emotes button{height:54px}.pairOpen{height:36px;font-size:14px}.pairBox{padding-top:15px}}
+
+/* The curtain opens only after the first complete frame is drawn. */
+#arrival{position:absolute;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#39bcf3,#2668cd 58%,#342588);color:#fff;text-shadow:0 2px 6px #16266980;transition:opacity .24s,visibility .24s;isolation:isolate}
+.night #arrival{background:radial-gradient(ellipse at 50% 48%,#966ae8,#4b39b3 58%,#1f155a)}
+#arrival::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 17px 25px,#fff 1px,transparent 2px) 0 0/167px 113px,radial-gradient(circle at 33px 70px,#ffdf98 1px,transparent 2px) 0 0/245px 181px;opacity:.54;z-index:-1}
+#arrival.done{pointer-events:none;opacity:0;visibility:hidden}
+#arrival p{font-weight:800;font-size:clamp(1rem,2vw,1.24rem);text-align:center;padding:0 1em}
+#arrival button{color:var(--deep);padding:.55rem 1.1rem;margin:.4rem}
+.portalStar{position:relative;width:clamp(11rem,32vmin,17rem);aspect-ratio:1;display:grid;place-items:center}
+.portalStar img{width:104%;z-index:1;filter:drop-shadow(0 .8rem 1rem #12238966)}
+.portalStar i,.portalStar i::after{position:absolute;inset:6%;content:'';border-radius:50%;border:2px solid #ffdf9285;border-bottom-color:#fff5c4;box-shadow:0 0 18px #fff2;animation:stargate 5s linear infinite}
+.portalStar i::after{inset:7%;border:1px dashed #fff4c8;animation-direction:reverse;animation-duration:14s}
+.portalStar i::before{content:'✦';position:absolute;top:50%;right:0;transform:translate(50%,-50%);font-size:2.4rem;line-height:1;color:#ffdf77;text-shadow:0 0 8px white}
+@keyframes stargate{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#arrival{transition:none}.portalStar i,.portalStar i::after{animation:none}}
+#arrival:not(.done){transition:none}
+#scene[aria-busy=true] canvas{visibility:hidden}
+.faceChoices{display:none;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:10px}
+#scene.hasPortrait~#map .faceChoices{display:grid}
+.faceChoices button{flex-direction:column;gap:3px;min-height:51px;padding:5px 0;font-size:13px;color:var(--deep);background:var(--pale);border-radius:12px}
+.faceChoices button:hover,.faceChoices button:focus-visible{background:var(--accent);color:white}
+.faceChoices .ico{width:22px;height:22px}
+@media(max-width:729px),(max-aspect-ratio:112/100),(max-height:610px){
+  .faceChoices{margin-bottom:6px}
+  .faceChoices button{flex-flow:row wrap;min-height:38px;font-size:12px}
+  .faceChoices .ico{width:17px;height:17px}
+}

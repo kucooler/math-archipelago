@@ -1,5 +1,6 @@
 import {improveMap,improveRoom} from './gallery.js'
-import {releaseScene} from './stage.js'
+import {software} from './software.js'
+import {releaseScene,warmRoom} from './stage.js'
 import * as T from './three.min.js'
 import {xyz,group,raster} from './studio.js'
 import {land,blades,bridge,cloud,balloon} from './landmarks.js'
@@ -19,15 +20,18 @@ function release(root){
   meshes.forEach(m=>m.dispose())
   root.clear()
 }
-export function islands(night=false){
+export function islands(night=false,lite=false){
   const scene=new T.Scene()
   const sites=Array.from({length:5},(_,id)=>{
-    const root=group(scene),model=land(id,night)
+    // A hidden picking volume is enough. Never construct a low-detail
+    // landmark in the normal path, even temporarily.
+    const root=group(scene),model=lite?land(id,night):new T.Mesh(new T.CylinderGeometry(2.66,3.02,5.5,12))
+    if(!lite){model.position.y=.27;model.visible=false}
     model.userData.site=id
     root.add(model)
     return {root,model,id,anchor:xyz()}
   })
-  const wheel=blades(night)
+  const wheel=lite?blades(night):new T.Group()
   wheel.rotation.z=Math.PI*.19
   sites[0].root.add(wheel)
   const backdrop=group(scene),paths=group(backdrop)
@@ -60,7 +64,7 @@ export function islands(night=false){
     }
     release(paths)
     const castle=sites[4].root
-    for(const {root} of sites.slice(0,4)){
+    if(lite)for(const {root} of sites.slice(0,4)){
       const line=root.position.clone().sub(castle.position)
       line.y=0;line.normalize()
       const start=castle.position.clone().addScaledVector(line,castle.scale.x*2.73)
@@ -90,7 +94,9 @@ export function createJourney(host,renderer){
   const canvas=renderer?.domElement||document.createElement('canvas')
   const ctx=renderer?null:canvas.getContext('2d')
   const inert={visit(){},setActive(){},control(){},reset(){}}
-  if(!renderer&&!ctx)return inert
+  const curtain=document.getElementById('arrival')
+  const nav=document.getElementById('map')
+  if(!renderer&&!ctx){curtain?.classList.add('done');return inert}
   if(ctx)host.append(canvas)
   const camera=new T.PerspectiveCamera(fov,1,.065,130)
   const ray=new T.Raycaster(), cursor=new T.Vector2()
@@ -99,10 +105,70 @@ export function createJourney(host,renderer){
   let w=0,h=0,pose=defaultPose(),move=null,inside=false,dirty=true,zoom=1,reference=distance
   let touched=false,drag=false,hover=false,buffer,prevTime=0,spin=0
   const pointers=new Map()
+  let waiting=false,portrait=false,samplePose=false
+  function reveal(){
+    if(!waiting)return
+    waiting=false
+    curtain?.classList.add('done')
+    if(nav)nav.inert=false
+    host.setAttribute('aria-busy','false')
+  }
+  function loading(view){
+    const castle=view===indoor
+    if(!visible||!(castle?inside:!inside))return
+    waiting=true
+    host.setAttribute('aria-busy','true')
+    if(nav)nav.inert=true
+    if(!curtain)return
+    curtain.classList.remove('done')
+    curtain.querySelector('p').textContent=view.failed?'没有加载成功，再试一次吧':castle?'正在打开魔法衣橱…':'正在加载星趣群岛…'
+    curtain.querySelector('.loadOptions').hidden=!view.failed
+  }
+  function ready(view){
+    view.ready=true;dirty=true
+    if(view===indoor&&inside)present()
+  }
+  function failed(view,error){
+    if(view!==outdoor&&view!==indoor)return
+    view.failed=true
+    console.warn('Scene unavailable',error.message)
+    loading(view)
+  }
+  function loadMap(lite=false){
+    if(outdoor)releaseScene(outdoor.scene)
+    const view=outdoor=islands(!!kid,lite)
+    view.layout(camera.aspect)
+    if(lite){ready(view);return}
+    loading(view)
+    improveMap(view,kid,!!renderer,()=>{
+      view.align?.()
+      ready(view)
+    },()=>outdoor===view).catch(e=>failed(view,e))
+  }
+  function loadRoom(lite=false){
+    if(indoor)releaseScene(indoor.scene)
+    const view=indoor=lite?room(kid,look):{scene:new T.Scene()}
+    view.style=look
+    if(lite){ready(view);return}
+    loading(view)
+    improveRoom(view,kid,()=>{
+      if(ctx)view.repaint=()=>{view.draw=software(ctx,view.scene)}
+      view.repaint?.()
+      ready(view)
+    },()=>indoor===view).catch(e=>failed(view,e))
+  }
+  function retry(lite){
+    if(inside)loadRoom(lite)
+    else loadMap(lite)
+    present()
+  }
+  document.getElementById('retryScene')?.addEventListener('click',()=>retry(false))
+  document.getElementById('liteScene')?.addEventListener('click',()=>retry(true))
   function desired(id){
     if(id===-1)return defaultPose()
     if(id===4&&inside){
-      return {pivot:xyz(0,1.68,0),radius:7.36,yaw:0,pitch:.104}
+      if(portrait)return {pivot:xyz(0,kid?2.73:2.65,0),radius:2.54/Math.min(1,camera.aspect*1.55),yaw:0,pitch:.025}
+      return {pivot:xyz(0,1.68,0),radius:7.36/Math.min(1,camera.aspect*1.39),yaw:0,pitch:.104}
     }
     const {root}=outdoor.sites[id]
     const extent=id===4?8.7:9.3
@@ -124,6 +190,8 @@ export function createJourney(host,renderer){
     outdoor.backdrop.visible=landId<0||!!move
     for(const {root,id} of outdoor.sites)root.visible=landId<0||landId===id||!!move
     host.classList.toggle('indoors',inside)
+    host.classList.toggle('hasPortrait',inside&&!!indoor.player)
+    if(inside&&!indoor.ready)loading(indoor)
   }
   function resize(){
     w=host.clientWidth;h=host.clientHeight
@@ -150,35 +218,30 @@ export function createJourney(host,renderer){
   resize()
   function visit(id,child,style){
     const replace=kid!==child
+    if(id!==landId||replace)portrait=samplePose=false
     if(replace){
-      if(outdoor)releaseScene(outdoor.scene)
       if(indoor)releaseScene(indoor.scene)
-      indoor=null
+      indoor=null;inside=false
       kid=child
-      outdoor=islands(!!kid)
-      const current=outdoor
-      improveMap(current,kid,!!renderer,()=>dirty=true,()=>outdoor===current).catch(e=>console.warn('Atlas unavailable',e.message))
-      outdoor.layout(camera.aspect);outdoor.align?.()
+      loadMap()
       pose=defaultPose()
       touched=false
     }
     if(id===4){
-      if(!indoor){
-        indoor=room(kid,style);indoor.style=style
-        const current=indoor
-        if(renderer)improveRoom(current,kid,()=>dirty=true,()=>indoor===current).catch(e=>console.warn('Portrait unavailable',e.message))
-      }
-      else if(look!==style){
+      const changed=look!==style
+      look=style
+      if(!indoor)loadRoom()
+      else if(changed){
+        if(portrait)control('portrait','')
         indoor.style=style
         if(indoor.choose)indoor.choose(style)
-        else{
-        indoor.scene.remove(indoor.actor)
-        indoor.actor.geometry.dispose()
-        indoor.actor=hero(kid,style)
-        indoor.scene.add(indoor.actor)
+        else if(indoor.actor){
+          indoor.scene.remove(indoor.actor)
+          indoor.actor.geometry.dispose()
+          indoor.actor=hero(kid,style)
+          indoor.scene.add(indoor.actor)
         }
       }
-      look=style
     }
     if(!replace&&id===landId){dirty=true;return}
     const wasInside=inside
@@ -198,6 +261,15 @@ export function createJourney(host,renderer){
   }
   function control(action,amount){
     if(landId===4&&!inside)return
+    if(action==='portrait'){
+      if(!indoor?.player||!inside)return
+      portrait=!!amount
+      samplePose=true
+      if(portrait)indoor.player.play(amount,true)
+      else indoor.player.play('Idle')
+      destination(desired(4),330,present)
+      return
+    }
     if(action==='center'){
       destination(desired(landId),350,present)
       return
@@ -206,14 +278,14 @@ export function createJourney(host,renderer){
       pose=move.target;move=null;present()
     }
     if(action==='zoom'){
-      zoom=clamp(zoom*amount,inside?.46:landId<0?.71:.55,inside?1.035:landId<0?1.26:1.65)
+      zoom=clamp(zoom*amount,portrait?.68:inside?.46:landId<0?.71:.55,inside?1.035:landId<0?1.26:1.65)
       pose.radius=zoom*reference
     }else if(action==='rotate')pose.yaw+=amount
     else if(action==='tilt')pose.pitch=clamp(pose.pitch+amount,inside?.025:landId<0?.09:-.16,inside?.52:1.23)
     dirty=true
   }
   function hit(x,y){
-    if(landId!==-1||!outdoor||move)return -1
+    if(landId!==-1||!outdoor||move||waiting)return -1
     const rect=canvas.getBoundingClientRect()
     cursor.set((x-rect.left)/w*2-1,1-(y-rect.top)/h*2)
     ray.setFromCamera(cursor,camera)
@@ -226,7 +298,7 @@ export function createJourney(host,renderer){
   }
   canvas.style.touchAction='none'
   canvas.addEventListener('pointerdown',e=>{
-    if(!visible||e.button!==0)return
+    if(!visible||waiting||e.button!==0)return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY})
     drag=pointers.size>1;touched=true
@@ -280,10 +352,12 @@ export function createJourney(host,renderer){
   function frame(t){
     requestAnimationFrame(frame)
     if(!visible||document.hidden||!outdoor||!w||!h)return
-    const animate=renderer&&!reduced&&!document.querySelector('dialog[open]')
+    if(!inside&&!outdoor.ready||inside&&!indoor.ready)return
+    const animate=(renderer||inside&&indoor.player)&&!reduced&&!document.querySelector('dialog[open]')
     if(!dirty&&!move&&(!animate||document.hidden))return
-    if(t-prevTime<(renderer?24:35))return
-    const dt=Math.min(65,t-prevTime)
+    const interval=renderer?24:!dirty&&!move&&!indoor?.player?.locked?110:35
+    if(t-prevTime<interval)return
+    const dt=Math.min(renderer?65:120,t-prevTime)
     prevTime=t
     if(move){
       dirty=true
@@ -297,7 +371,7 @@ export function createJourney(host,renderer){
       spin+=dt*.001
       outdoor.wheel.rotation.z=.59+spin*.53
       outdoor.air.position.y=outdoor.air.userData.y+Math.sin(spin*1.2)*.13
-      if(inside){
+      if(inside&&indoor.actor){
         indoor.actor.rotation.y=Math.sin(spin*1.45)*.077
         indoor.actor.scale.y=1+Math.sin(spin*2.8)*.007
       }
@@ -307,8 +381,10 @@ export function createJourney(host,renderer){
     if(animate&&outdoor.rotor)outdoor.rotor.rotation.z=spin*.53
     if(animate&&outdoor.brass)outdoor.brass.rotation.y=spin*.55
     if(inside){
-      if(indoor.player)indoor.player.tick(reduced?0:dt*.001)
-      const slim=w<730||w/h<1.12
+      if(!indoor.ready)return
+      if(indoor.player)indoor.player.tick(reduced?(samplePose?.51:0):dt*.001)
+      samplePose=false
+      const slim=w<=730||w/h<=1.15
       camera.fov=slim?45:41
       camera.setViewOffset(w,h,slim?0:w*.14,slim?h*.094:-h*.022,w,h)
     }else if(camera.view?.enabled){
@@ -324,13 +400,26 @@ export function createJourney(host,renderer){
     }
     if(dirty||move)labels()
     if(renderer)renderer.render(scene,camera)
+    else if(inside&&indoor.draw)indoor.draw(camera)
     else{raster(scene,camera,canvas.width,canvas.height,buffer.data);ctx.putImageData(buffer,0,0)}
+    if(!inside&&!outdoor.warmed&&outdoor.detail){
+      outdoor.warmed=true
+      warmRoom(kid)
+    }
+    reveal()
     dirty=false
   }
   requestAnimationFrame(frame)
   return {visit,control,setActive(value){
     visible=value
-    if(value){dirty=true;if(renderer)renderer.setSize(w,h,false);else if(ctx)resize()}
-    else if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height)
+    if(value){
+      dirty=true
+      if(renderer)renderer.setSize(w,h,false);else if(ctx)resize()
+      const view=inside?indoor:outdoor
+      if(view&&!view.ready)loading(view)
+    }else{
+      reveal()
+      if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height)
+    }
   }}
 }

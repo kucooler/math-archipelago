@@ -6,7 +6,7 @@ const centers=[[-24,16],[-24,-16],[24,-16],[24,16],[0,0]]
 const day=new T.Vector3(-.42,.74,.51).normalize()
 
 // The overview has independent portrait and widescreen layouts. Keep the
-// original hit volumes in place while progressively swapping in the models.
+// hit volumes separate from the visible, fully loaded island geometry.
 export async function improveMap(world,kid,gpu,changed,valid){
   const {scene}=await model('Atlas')
   if(!valid()){releaseScene(scene);return}
@@ -85,19 +85,19 @@ export async function improveMap(world,kid,gpu,changed,valid){
   changed()
 }
 export async function improveRoom(room,kid,changed,valid){
-  const [student,building]=await Promise.all([model(kid?'Maiqi':'Yize'),model('Archipelago')])
+  const [student,building]=await Promise.all([model(kid?'Maiqi':'Yize'),model('Library')])
   if(!valid()){releaseScene(student.scene);releaseScene(building.scene);return}
   const library=new T.Group()
   for(const part of [...building.scene.children]){
-    if(/reading|library|books|skylight|chandelier|masonry_wings/i.test(part.name))library.add(part)
+    library.add(part)
   }
   if(library.children.length){
     library.scale.setScalar(3.8)
     library.position.set(0,-.55,17.44)
     room.scene.add(library)
-    room.shell.visible=false
+    if(room.shell)room.shell.visible=false
   }
-  room.actor.visible=false
+  if(room.actor)room.actor.visible=false
   room.player=performer(student,room.style)
   room.player.avatar.scale.setScalar(kid?2.05:2.25)
   room.player.avatar.position.y=.025
@@ -113,6 +113,7 @@ export async function improveRoom(room,kid,changed,valid){
     decorate(style)
     dress(room.player.avatar,style)
     room.player.play('Wave',true)
+    room.repaint?.()
   }
   changed()
 }

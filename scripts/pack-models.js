@@ -15,7 +15,26 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
   const path=dir+'/'+name+'.glb'
   const src=await readFile(path),doc=await io.readBinary(src),root=doc.getRoot()
   if(root.getExtras().academyPacked){console.log(name+' already packed');continue}
-  const buffer=root.listBuffers()[0],actor=name!=='Archipelago',batches=new Map(),old=[]
+  if(name==='Archipelago'){
+    // Build the dressing room directly from the full Blender source. Exclude
+    // "Mushroom reading rooms" on the memory island and keep the campus intact.
+    const room=await io.readBinary(src),assets=room.getRoot()
+    for(const node of assets.listNodes()){
+      if(!/^(?:Masonry wings|Reading • )/i.test(node.getName()))node.dispose()
+    }
+    for(const mesh of assets.listMeshes()){
+      if(mesh.listParents().some(parent=>parent!==assets))continue
+      for(const primitive of mesh.listPrimitives())primitive.dispose()
+      mesh.dispose()
+    }
+    await pack(room,'Library',dir+'/Library.glb',src.length)
+  }
+  await pack(doc,name,path,src.length)
+}
+
+async function pack(doc,name,path,sourceSize){
+  const root=doc.getRoot()
+  const buffer=root.listBuffers()[0],actor=name==='Yize'||name==='Maiqi',batches=new Map(),old=[]
   let primitives=0,triangles=0
   const make=(type,data,norm=false)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(data).setNormalized(norm)
   for(const node of root.listNodes()){
@@ -57,7 +76,7 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
         const shade=actor?1:Math.max(.59,Math.min(1,.81+h*.091))*(.95+.05*Math.sin(pp[i*3]*3.71+pp[i*3+2]*5.3+h*2.6))
         for(let k=0;k<3;k++)rgba[i*4+k]=Math.round(65535*(fabric?1:col[k])*shade)
         rgba[i*4+3]=65535
-        const scale=actor?32768:2048
+        const scale=actor?16384:2048
         for(let k=0;k<3;k++)pp[3*i+k]=Math.round(pp[3*i+k]*scale)/scale
       }
       v+=count
@@ -91,6 +110,9 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
         if(!animation.listChannels().some(c=>c.getSampler()===sampler))sampler.dispose()
       }
     }
+    // Zeros in sparse facial targets compress well with Meshopt. Leaving
+    // these sparse bypasses the encoder and stores raw float/index blocks.
+    for(const accessor of root.listAccessors())accessor.setSparse(false)
     // Reorder triangle and vertex streams together, including facial deltas.
     // This improves cache reuse as well as the index compressor's match rate.
     for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives()){
@@ -106,7 +128,9 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
       for(const item of [p,...p.listTargets()])for(const key of item.listSemantics()){
         const attr=item.getAttribute(key),dim=attr.getElementSize()
         const src=attr.getArray(),out=new src.constructor(count*dim)
-        const scale=key==='POSITION'?32768:item!==p&&key==='NORMAL'?512:0
+        // Rigid garments use ~0.06 mm steps. Keep the face two times
+        // finer to preserve the space between the lids and the cornea.
+        const scale=key==='POSITION'?(p.listTargets().length&&item===p?32768:16384):item!==p&&key==='NORMAL'?128:0
         for(let i=0;i<remap.length;i++)if(remap[i]<count){
           for(let j=0;j<dim;j++){
             const v=src[i*dim+j]
@@ -140,11 +164,11 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
     let calls=0,tris=0
     gltf.scene.traverse(o=>{if(o.isMesh){calls++;tris+=o.geometry.index.count/3}})
     if(!calls||actor&&!gltf.animations.length)throw Error('Unusable output')
-    console.log(file,{before:src.length,bytes:bytes.length,primitives,calls,triangles,tris})
+    console.log(file,{before:sourceSize,bytes:bytes.length,primitives,calls,triangles,tris})
     await writeFile(file+'.partial',bytes);await rename(file+'.partial',file)
   }
   await output(path)
-  if(actor)continue
+  if(name!=='Archipelago')return
   // A separate distant view retains the interactive island groups and animated parts.
   for(const m of root.listMeshes())for(const p of m.listPrimitives()){
     const idx=p.getIndices(),verts=p.getAttribute('POSITION')

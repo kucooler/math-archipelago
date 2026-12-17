@@ -6,13 +6,19 @@
 <meta name="theme-color" content="#46c1ff">
 <title>星趣岛 · 益智探险</title>
 <link rel="icon" href="art/icon-0.webp">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="models/Atlas.glb" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main id="app">
   <div id="skyLight"></div>
   <div id="sky"></div>
   <div id="scene" aria-hidden="true"></div>
+  <section id="arrival" aria-live="polite">
+    <div class="portalStar" aria-hidden="true"><i></i><img src="art/logo.webp" alt=""></div>
+    <p>正在加载星趣群岛…</p>
+    <div class="loadOptions" hidden><button class="pill" type="button" id="retryScene">重新加载</button><button class="pill" type="button" id="liteScene">使用简易版</button></div>
+  </section>
   <section id="map" aria-label="星趣岛冒险地图">
     <h1><img src="art/logo.webp" alt="星趣岛"></h1>
     <header id="hud"></header>
@@ -26,6 +32,14 @@
 <dialog id="panel" aria-labelledby="heading"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>请启用 JavaScript 后打开星趣岛。</noscript>
-<script type="module" src="app.js"></script>
+<script type="importmap">
+{"imports":{
+  "./journey.js":"./journey.js?v=6",
+  "./gallery.js":"./gallery.js?v=6",
+  "./roam.js":"./roam.js?v=6",
+  "./stage.js":"./stage.js?v=6"
+}}
+</script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

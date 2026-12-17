@@ -67,6 +67,10 @@ function updateClock(){
 }
 const castleId=4
 let locationId=-1,preview=0
+const expressions=[['Smile','大笑','laugh'],['Wink','眨眼','wink'],['Think','思考','hint'],['Wonder','惊讶','wonder']]
+function showFace(n){
+  world.tour.control('portrait',expressions[n]?.[0]||'')
+}
 function go(id){
   locationId=id
   preview=wardrobe(profile()).look
@@ -85,7 +89,10 @@ function navigation(){
   if(home)content=btn('roam',ico('play')+'自由探索','launchWalk')
   else if(inside){
     const selected=outfits[preview],owned=p.owned.includes(preview),need=selected.cost-p.stars
-    content=back+'<section class="closet"><h2>'+kid().name+'的衣橱</h2><div class="looks">'+
+    content=back+'<section class="closet"><h2>'+kid().name+'的衣橱</h2>'+
+      '<div class="faceChoices" role="group" aria-label="表情特写">'+
+      expressions.map(([,title,icon],i)=>btn('face',ico(icon)+title,'',i)).join('')+
+      btn('face',ico('focus')+'全身','',4)+'</div><div class="looks">'+
       outfits.map((o,i)=>btn('tryOn','<i style="--cloth:'+o.color+'">'+ico(['star','tent','planet','castle','bolt'][i])+'</i><b>'+o.title+'</b><small>'+(p.look===i?'已穿戴':p.owned.includes(i)?'已拥有':money(o.cost))+'</small>',(preview===i?'chosen':''),i)).join('')+'</div>'+
       (p.look===preview?'<p class="worn">'+ico('check')+' 正在穿戴 · '+selected.title+'</p>':owned?btn('wear','穿上这套','primary wide'):
       need>0?btn('earn','还差 '+need+' 颗星星，去挑战','primary wide'):btn('buy','用 '+selected.cost+' 颗星星解锁','primary wide'))+'</section>'+tips
@@ -485,6 +492,7 @@ const actions={
   visit:go,map(){go(-1)},activities,
   center(){world.tour.control('center')},closer(){world.tour.control('zoom',.84)},
   farther(){world.tour.control('zoom',1/.84)},spin(){world.tour.control('rotate',Math.PI/4)},
+  face:showFace,
   tryOn(n){preview=n;navigation()},
   wear,buy:purchase,earn:activities,
   close:dismiss,profiles,shop,missions:missionsPanel,progress,mistakes,

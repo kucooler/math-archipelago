@@ -1,22 +1,45 @@
 import * as T from './three.min.js'
 
-export async function model(name,signal){
-  const source=globalThis.academyModels?.[name]
-  let bytes
-  if(source){
-    if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(source).buffer
-    else{
+// Reuse downloads, never a live armature or material. Every view owns and
+// disposes its own parsed scene, even if a different view is still loading.
+const downloads=new Map()
+function bytesFor(name){
+  if(downloads.has(name))return downloads.get(name)
+  const request=(async()=>{
+    const source=globalThis.academyModels?.[name]
+    if(source){
+      if(Uint8Array.fromBase64)return Uint8Array.fromBase64(source).buffer
       const str=atob(source),data=new Uint8Array(str.length)
       for(let i=0;i<str.length;i++)data[i]=str.charCodeAt(i)
-      bytes=data.buffer
+      return data.buffer
     }
-  }else{
-    const res=await fetch('models/'+name+'.glb',{signal})
-    if(!res.ok)throw Error('模型读取失败 '+name)
-    bytes=await res.arrayBuffer()
-  }
+    const ctrl=new AbortController()
+    const timer=setTimeout(()=>ctrl.abort(),30000)
+    try{
+      const version=['Yize','Maiqi'].includes(name)?'?v=6':''
+      const res=await fetch('models/'+name+'.glb'+version,{signal:ctrl.signal})
+      if(!res.ok)throw Error('模型读取失败 '+name)
+      return await res.arrayBuffer()
+    }finally{clearTimeout(timer)}
+  })()
+  downloads.set(name,request)
+  request.catch(()=>downloads.delete(name))
+  return request
+}
+export function warmRoom(kid){
+  if(globalThis.academyModels||globalThis.navigator?.connection?.saveData)return
+  for(const name of [kid?'Maiqi':'Yize','Library'])bytesFor(name).catch(()=>{})
+}
+export async function model(name,signal){
   signal?.throwIfAborted?.()
-  return new T.GLTFLoader().parseAsync(bytes,'')
+  const bytes=await bytesFor(name)
+  signal?.throwIfAborted?.()
+  try{
+    return await new T.GLTFLoader().parseAsync(bytes,'')
+  }catch(error){
+    downloads.delete(name)
+    throw error
+  }
 }
 
 const swatches=[null,0x0c9f6e,0x7653d9,0xd22e4b,0x20bdce]
@@ -58,7 +81,7 @@ export function performer(student,style=0){
     Walk.setEffectiveTimeScale(0).play()
     Run.setEffectiveTimeScale(0).play()
   }
-  let animation='Idle',locked=0,life=0,blinkAt=2.2,time=0,period=1.96
+  let animation='Idle',locked=0,life=0,blinkAt=longLegs?2.62:2.2,time=0,period=1.96
   let stride=.17,pace=0,blend=0,solo=null
   function play(name,single=false){
     startMixer()
@@ -71,6 +94,89 @@ export function performer(student,style=0){
     }
     period=solo?Math.max(.1,solo.getClip().duration-.1):1.96
     locked=single?period:0
+  }
+  // Restore the mixer's head transform before its next evaluation. Otherwise
+  // additive nods would accumulate whenever animation tracks hold a value.
+  const head=avatar.getObjectByName('Head'),rest=new T.Quaternion(),nod=new T.Quaternion(),tilt=avatar.rotation.clone()
+  const links=face.flatMap(m=>Object.entries(m.morphTargetDictionary).map(([name,index])=>({
+    name,index,values:m.morphTargetInfluences,
+    lid:'BlinkL' in m.morphTargetDictionary?'BlinkL':'BlinkR' in m.morphTargetDictionary?'BlinkR':null
+  })))
+  const channels={BlinkL:0,BlinkR:0,Smile:0,Think:0,Wonder:0,LookUp:0,LookDown:0,LookLeft:0,LookRight:0}
+  const smooth=T.MathUtils.smoothstep
+  const gazes=[[0,0],[.39,.25],[.19,.19],[0,0],[-.48,.08],[-.23,-.16],[0,0]]
+  let glance=0,glanceAt=longLegs?1.48:1.08,gx=0,gy=0,pitch=0,roll=0,hasPose=false
+  function express(dt){
+    if(life>blinkAt+.235)blinkAt=life+2.81+1.03*Math.sin(life*2.7)
+    const blink=t=>smooth(t,0,.068)*(1-smooth(t,.084,.215))
+    const beat=(start,peak,end,out)=>smooth(time,start,peak)*(1-smooth(time,end,out))
+    const envelope=locked?smooth(time,0,.32)*smooth(locked,0,.42):0
+    if(life>glanceAt){
+      glance=(glance+1)%gazes.length
+      glanceAt=life+(.92+.51*Math.sin(life*3.2))*(longLegs?1.12:.96)
+    }
+    let [x,y]=gazes[glance]
+    let left=blink(life-blinkAt),right=blink(life-blinkAt-.012)
+    let smile=0,think=0,wonder=0,tip=0,lean=0
+    switch(animation){
+      case 'Smile':{
+        const lift=beat(.14,.36,.66,.95)+.8*beat(.92,1.08,1.14,1.37)
+        left=right=Math.max(left,lift)
+        const laugh=.5+.5*Math.cos((time-.5)*(longLegs?13:15))
+        smile=envelope*(.73+.27*laugh)
+        tip=-(.064+.083*laugh)*envelope
+        lean=.079*envelope
+        break
+      }
+      case 'Wink':
+        left=beat(.11,.265,.58,.84);right=0
+        smile=envelope*(.52+.27*beat(.1,.44,.76,1.25))
+        tip=-.047*envelope;lean=-.155*beat(.01,.4,.62,1.41)
+        x=0;y=.08
+        break
+      case 'Think':
+        think=envelope
+        x=(longLegs?-1:1)*(.98-.38*smooth(time,.96,1.14))*envelope
+        y=.78*envelope
+        break
+      case 'Wonder':case 'Cast':
+        wonder=envelope*(1-.27*smooth(time,.63,1.13))
+        tip=-.143*beat(.05,.3,.52,1.35)
+        x=.15*envelope;y=.56*envelope
+        break
+      case 'Cheer':case 'Dance':case 'Wave':
+        smile=envelope*(.77+.16*Math.sin(time*8))
+        break
+      case 'Bow':left=right=envelope;smile=.23*envelope;break
+      case 'Run':case 'Jump':smile=.35;break
+    }
+    const follow=1-Math.exp(-17*dt),saccade=1-Math.exp(-34*dt)
+    gx+=(x-gx)*saccade;gy+=(y-gy)*saccade
+    channels.LookLeft=Math.max(0,-gx);channels.LookRight=Math.max(0,gx)
+    channels.LookDown=Math.max(0,-gy);channels.LookUp=Math.max(0,gy)
+    channels.BlinkL+=(left-channels.BlinkL)*saccade
+    channels.BlinkR+=(right-channels.BlinkR)*saccade
+    channels.Smile+=(smile-channels.Smile)*follow
+    channels.Think+=(think-channels.Think)*follow
+    channels.Wonder+=(wonder-channels.Wonder)*follow
+    for(const {name,index,values,lid} of links){
+      if(name==='LidArc'&&lid){
+        const b=channels[lid]
+        values[index]=4*b*(1-b)
+        continue
+      }
+      if(!(name in channels))continue
+      // Closed lids replace the open-eye shape. Iris movement is independent.
+      const open=lid&&name!==lid?1-channels[lid]:1
+      values[index]=channels[name]*open
+    }
+    pitch+=(tip-pitch)*follow;roll+=(lean-roll)*follow
+    if(head){
+      rest.copy(head.quaternion)
+      tilt.set(pitch-.018*gy,.038*gx,roll)
+      head.quaternion.multiply(nod.setFromEuler(tilt))
+      hasPose=true
+    }
   }
   function tick(dt,base='Idle',speed=base==='Run'?4.1:base==='Walk'?1.66:0){
     startMixer()
@@ -94,24 +200,9 @@ export function performer(student,style=0){
       clip.setEffectiveWeight(w<.0001?0:w)
       if(!target&&w<.0001&&clip!==Idle&&clip!==Walk&&clip!==Run&&clip.isScheduled())clip.stop()
     }
+    if(hasPose)head.quaternion.copy(rest)
     mixer.update(dt)
-    if(life>blinkAt+.18)blinkAt=life+2.6+.98*Math.sin(life*2.7)
-    const blink=Math.max(0,1-Math.abs(life-blinkAt-.08)/.081)
-    const weight=locked?Math.min(1,time*5.5,locked*4):0
-    let left=blink,right=blink,smile=.08,think=0,wonder=0
-    switch(animation){
-      case 'Smile':left=right=weight;smile=weight;break
-      case 'Wink':left=weight;smile=.74*weight;break
-      case 'Think':think=weight;break
-      case 'Wonder':case 'Cast':wonder=weight;break
-      case 'Cheer':case 'Dance':case 'Wave':smile=.95*weight;break
-      case 'Bow':left=right=weight;smile=.35;break
-      case 'Run':case 'Jump':smile=.44;break
-    }
-    const target={BlinkL:left,BlinkR:right,Smile:smile,Think:think,Wonder:wonder}
-    for(const m of face)for(const [key,i] of Object.entries(m.morphTargetDictionary)){
-      if(key in target)m.morphTargetInfluences[i]=target[key]
-    }
+    express(dt)
   }
   return {avatar,mixer,actions,play,tick,get speed(){return pace},get stride(){return stride},get name(){return animation},get locked(){return locked},get phase(){return Math.min(1,time/period)}}
 }

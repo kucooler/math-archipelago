@@ -4,7 +4,7 @@ import {charm,regalia,guide} from './charms.js'
 import {social} from './social.js'
 export {model}
 import * as T from './three.min.js'
-import {raster} from './studio.js'
+import {software} from './software.js'
 
 // Coordinates after glTF conversion: Y is up, north is -Z.
 export const ports=[[-24,16],[-24,-16],[24,-16],[24,16]]
@@ -81,80 +81,6 @@ export function cameraArm(aim,dir,distance){
     if((z>1.2||x>10)&&Math.hypot(x,z)>21&&!canWalk(aim.x+dir.x*t,z)&&area(aim.x+dir.x*t,z)>=0&&y<4.9)return Math.max(.8,t-.15)
   }
   return distance
-}
-
-// Rasterize posed vertices with the map's depth buffer when WebGL2 is unavailable.
-function software(ctx,scene){
-  const canvas=ctx.canvas
-  const projected=new T.Scene(),v=new T.Vector3(),light=new T.Vector3(-.43,.74,.5).normalize()
-  const sources=[],base=new T.Vector3(),vertex=new T.Vector3()
-  scene.updateMatrixWorld(true)
-  scene.traverse(o=>{
-    if(!o.isMesh)return
-    const pos=o.geometry.attributes.position, normal=o.geometry.attributes.normal
-    const geom=new T.BufferGeometry()
-    geom.setIndex(o.geometry.index)
-    geom.setAttribute('position',o.isSkinnedMesh?pos.clone():pos)
-    const colors=new Float32Array(pos.count*3)
-    const c=o.material.color,attr=o.geometry.attributes.color
-    for(let i=0;i<pos.count;i++){
-      const shade=.54+.67*Math.max(0,v.fromBufferAttribute(normal,i).dot(light))
-      colors[i*3]=c.r*shade*(attr?attr.getX(i):1)
-      colors[i*3+1]=c.g*shade*(attr?attr.getY(i):1)
-      colors[i*3+2]=c.b*shade*(attr?attr.getZ(i):1)+.014
-    }
-    geom.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    const mesh=new T.Mesh(geom)
-    mesh.matrixAutoUpdate=false
-    mesh.matrix.copy(o.matrixWorld)
-    // Cache a skinning transform for each joint. Rigid vertices avoid the
-    // generic four-weight path while cloth and expressions keep full blending.
-    const quick=o.isSkinnedMesh&&!o.morphTargetInfluences&&o.geometry.attributes.skinWeight
-    const bones=quick?o.skeleton.bones.map(()=>new T.Matrix4()):null
-    projected.add(mesh);sources.push([o,mesh,bones])
-  })
-  const view=new T.Matrix4(),frustum=new T.Frustum()
-  let buffer
-  return cam=>{
-    scene.updateMatrixWorld(true)
-    cam.updateMatrixWorld()
-    frustum.setFromProjectionMatrix(view.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-    for(const [o,m,bones] of sources){
-      let root=o
-      while(root.visible&&root.parent)root=root.parent
-      m.visible=root.visible
-      if(!m.visible)continue
-      if(o.isSkinnedMesh){
-        m.matrix.copy(o.matrixWorld)
-        const pos=m.geometry.attributes.position,src=o.geometry.attributes
-        if(bones)for(let j=0;j<bones.length;j++){
-          bones[j].multiplyMatrices(o.skeleton.bones[j].matrixWorld,o.skeleton.boneInverses[j])
-            .multiply(o.bindMatrix).premultiply(o.bindMatrixInverse)
-        }
-        for(let i=0;i<pos.count;i++){
-          if(!bones)o.getVertexPosition(i,v)
-          else if(src.skinWeight.getX(i)===1)v.fromBufferAttribute(src.position,i).applyMatrix4(bones[src.skinIndex.getX(i)])
-          else{
-            base.fromBufferAttribute(src.position,i)
-            v.set(0,0,0)
-            for(let slot=0;slot<4;slot++){
-              const weight=src.skinWeight.getComponent(i,slot)
-              if(!weight)continue
-              const bone=bones[src.skinIndex.getComponent(i,slot)]
-              v.addScaledVector(vertex.copy(base).applyMatrix4(bone),weight)
-            }
-          }
-          pos.setXYZ(i,v.x,v.y,v.z)
-        }
-      }else{
-        m.matrix.copy(o.matrixWorld)
-        m.visible=frustum.intersectsObject(o)
-      }
-    }
-    if(!buffer||buffer.width!==canvas.width||buffer.height!==canvas.height)buffer=ctx.createImageData(canvas.width,canvas.height)
-    raster(projected,cam,canvas.width,canvas.height,buffer.data)
-    ctx.putImageData(buffer,0,0)
-  }
 }
 
 export async function explore({host,renderer,hero,style,signal,ui,location,exitTo,notify}){
@@ -329,7 +255,7 @@ export async function explore({host,renderer,hero,style,signal,ui,location,exitT
     aim.y+=2.18*reveal
     const tilt=pitch*(1-focus)+focus*.065-.17*reveal
     dir.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt))
-    const boom=distance*(1-focus)+focus*1.34+reveal*3.5
+    const boom=distance*(1-focus)+focus*1.04+reveal*3.5
     const arm=cameraArm(aim,dir,boom)
     camera.position.copy(aim).addScaledVector(dir,arm)
     avatar.visible=arm>.8||portrait
