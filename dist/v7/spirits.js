@@ -376,18 +376,18 @@ function flock(parent,reduced){
   const pivot=new T.Object3D(),arm=new T.Object3D()
   pivot.add(arm)
   return time=>{
-    const t=reduced?time*.82+.88:time
+    const t=reduced?time*.92:time
     for(let i=0;i<count;i++){
-      const lane=i===0?0:i%2===1?1:-1,rank=Math.ceil(i*.5)
-      const angle=(t-3.65-rank*.81)*.181
-      const rx=28+lane*rank*2.65,rz=18+lane*rank*1.96
+      const lane=i===0?0:i%2===1?1:-1,rank=i<3?i:i-3
+      const angle=(t+(i<3?-1.01-rank*.247:1.94+rank*.295))*.167
+      const rx=28+lane*rank*2.65,rz=18+lane*rank*.977
       // The lead bird crosses the gate, then the whole flock circles the
       // surrounding peaks, keeping the path clear below.
       const flutter=4.5*t+.8*i+.85*sin(.57*t+i)
       const power=.14+.86*smooth(sin(t*.89+i*.34),-.72,.05)
-      pivot.position.set(rx*sin(angle),7.84+lane*.55+.086*sin(flutter)+1.41*sin(angle*2+i*.16),4+rz*cos(angle))
+      pivot.position.set(rx*sin(angle),5.26+lane*.27+.086*sin(flutter)+.74*sin(angle*2+i*.16),2+rz*cos(angle))
       pivot.rotation.set(-.046*cos(angle*2)-.027*sin(flutter),Math.atan2(rx*cos(angle),-rz*sin(angle)),-.16-.084*sin(angle*3),'YXZ')
-      pivot.scale.setScalar(1.11-rank*.07)
+      pivot.scale.setScalar(.502-rank*.066)
       pivot.updateMatrixWorld(true)
       body.setMatrixAt(i,pivot.matrixWorld)
       for(const wing of [port,starboard]){

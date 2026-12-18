@@ -1,6 +1,6 @@
 // Offline hemispherical visibility for the three stationary sets. Orthographic
 // depth maps in object space avoid shipping any additional light maps.
-export function occlusion(parts){
+export function occlusion(parts,actor=false){
   const size=928,depth=new Float32Array(size*size)
   let xmin=Infinity,ymin=Infinity,zmin=Infinity,xmax=-Infinity,ymax=-Infinity,zmax=-Infinity
   let count=0
@@ -49,13 +49,13 @@ export function occlusion(parts){
       const d=b*n[k+1]+c*(u*n[k]+v*n[k+2])
       if(d<=.06)continue
       const hit=depth[Math.round(Y[j])*size+Math.round(X[j])]-Z[j]
-      if(hit>.038/d)light[j]+=d*(.64+.36/(1+hit))
+      if(hit>(actor?.0052:.038)/d)light[j]+=d*(.64+.36/(1+hit))
       norm[j]+=d
     }
   }
   let j=0
-  for(const {rgba} of parts)for(let k=0;k<rgba.length;k+=4,j++){
+  for(const {rgba,channels=4,amount=1} of parts)for(let k=0;k<rgba.length;k+=channels,j++){
     const f=light[j]/Math.max(.1,norm[j])
-    for(let l=0;l<3;l++)rgba[k+l]*=1-f*(.81-.05*l)
+    for(let l=0;l<3;l++)rgba[k+l]*=1-amount*f*(actor?.81+.064*l:.81-.05*l)
   }
 }

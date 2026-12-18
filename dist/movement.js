@@ -44,11 +44,14 @@ export function escort(side,step,walkable,initial={}){
     remember(h.x,h.z)
     if(travel>.0002)heading=turn(heading,Math.atan2(lx,lz),dt,6)
     const fx=Math.sin(heading),fz=Math.cos(heading)
+    // When the leader stops against a wall (e.g. the imperial dais),
+    // test the space abreast instead of requiring a step into that wall.
     let width=1
+    const ahead=clear(h,h.x+fx*.45,h.z+fz*.45)?.45:0
     for(;width>0;width-=.25){
       const w=width*1.84*side
       if(clear(h,h.x+fz*w-fx*.43,h.z-fx*w-fz*.43)&&
-        clear(h,h.x+fz*w+fx*.45,h.z-fx*w+fz*.45))break
+        clear(h,h.x+fz*w+fx*ahead,h.z-fx*w+fz*ahead))break
     }
     spread+=(width-spread)*ease(width<spread?10:4,dt)
     const w=side*spread*1.84,back=1.49-1.06*spread

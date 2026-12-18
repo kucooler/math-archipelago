@@ -1,0 +1,502 @@
+"""Celestial court hairstyles for the V8 character rigs.
+
+Guide points are (x, y, z, half width) in millimetres in the unscaled
+portrait frame, facing -Y. Lofts carry continuous root-to-tip UVs along
+the strand and a painted layer of root occlusion, warm and cool fibers.
+"""
+from math import sin, cos, pi, exp
+from random import Random
+
+from atelier import V, TAU, palette, mat
+from portrait import interpolate
+
+INK='Hair Ink'
+
+
+def ink_material():
+    palette[INK]='FFFFFF'
+    material=mat(INK)
+    tree=material.node_tree
+    ink=tree.nodes.new('ShaderNodeVertexColor')
+    ink.location=(-430,160)
+    ink.layer_name='Filaments'
+    bs=tree.nodes['Principled BSDF']
+    tree.links.new(ink.outputs['Color'],bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value=.391
+    bs.inputs['Specular IOR Level'].default_value=.235
+
+
+def pigment(rgb,gain):
+    return tuple(((c*gain/255+.055)/1.055)**2.4 for c in rgb)+(1.,)
+
+
+class Hair:
+    """Transport elliptical sections along a guide so a curl never flips."""
+    def __init__(self,b,girl):
+        ink_material()
+        self.b=b
+        self.colors=[]
+        self.uv=[]
+        self.rng=Random(713 if girl else 462)
+        self.girl=girl
+
+    def base(self,p,r):
+        b=self.b
+        start=len(b.v)
+        b.ball(V(p)*.001,V(r)*.001,INK,26,12)
+        for i in range(len(b.v)-start):
+            self.colors.append(pigment((21,15,22),.91))
+            self.uv.append(((i%26)/26,(i//26)/15))
+
+    def lock(self,guide,depth=.64,n=14,k=4,tone=1.,filaments=3,normal=None,turn=.28):
+        points=[V(v[:3])*.001 for v in guide]
+        radii=[v[3]*.001 for v in guide]
+        steps=k*(len(guide)-1)
+        path=[interpolate(points,i/k) for i in range(steps+1)]
+        rows=[]
+        uv=[]
+        phase=self.rng.random()*TAU
+        pigment_base=(37,27,30) if not self.girl else (32,24,31)
+        inclination=(self.rng.random()-.5)*.47
+        tint=self.rng.uniform(.90,1.09)*tone
+        # Deep ridges stay dark across camera angles. The broader key band
+        # is deliberately weak so the dynamic specular response can move.
+        bands=[self.rng.uniform(.88,1.07) for _ in range(n)]
+        for i,q in enumerate(path):
+            d=(path[min(i+1,steps)]-path[max(0,i-1)]).normalized()
+            t=i/steps
+            if i==0:
+                aim=V(normal) if normal else path[k]-V((0,.025,.026))
+                across=d.cross(aim).normalized()
+                if across.length<.1:across=d.orthogonal().normalized()
+            else:
+                across=(across-d*d.dot(across)).normalized()
+            top=d.cross(across)
+            r=max(.00023,interpolate(radii,i/k))
+            facing=(q-V((0,.025,.028))).normalized()
+            row=[]
+            for j in range(n):
+                angle=TAU*j/n
+                a=angle+inclination+turn*sin(4*t+phase)
+                ripple=.057*sin(4*angle+.29*sin(6*t+phase))+.046*sin(6*angle+phase-.57*t)
+                delta=(across*cos(a)+top*(depth*sin(a)))*(r*(1+ripple))
+                row.append(q+delta)
+                radial=max(-.3,facing.dot(delta.normalized()))
+                gain=(.66+.37*radial+.29*t)*tint*(1+ripple*1.9)*bands[j]
+                band=exp(-((t-.42-.055*sin(phase)-.11*cos(angle))/.09)**2)
+                rgb=tuple(c+band*a for c,a in zip(pigment_base,(13,11,13)))
+                self.colors.append(pigment(rgb,gain))
+                uv.append((j/n,t))
+            rows.append(row)
+        self.b.grid(rows,INK,cap=False)
+        self.uv.extend(uv)
+        # Fine stitches follow a ridge a hair's breadth above the loft.
+        # Quads taper to both ends and share the exact parent UV direction.
+        mid=steps//2
+        facing=(path[mid]-V((0,.025,.028))).normalized()
+        ridge=max(range(n),key=lambda j:(rows[mid][j]-path[mid]).dot(facing))
+        for strand,offset in enumerate((0,-2,2,1,-3,4)[:filaments]):
+            j=(ridge+offset)%n
+            st=self.rng.randint(1,max(1,steps//6))
+            end=steps-self.rng.randint(1,max(1,steps//9))
+            amplitude=self.rng.uniform(.0007,.00135)
+            bright=strand%3!=1
+            tone=(91,69,55) if bright and not self.girl else (83,63,72) if bright else (15,10,15)
+            strips=[]
+            for i in range(st,end+1):
+                section=rows[i]
+                p=section[j]
+                v=i/steps
+                side=(section[(j+1)%n]-section[j-1]).normalized()
+                lift=(p-path[i]).normalized()*.00038
+                w=min(amplitude,(p-path[i]).length*.12)*sin(pi*(i-st+.01)/(end-st+.02))**.67
+                strips.append([p+lift-side*w,p+lift+side*w])
+                col=pigment(tone,.72+.28*sin(v*pi))
+                self.colors.extend([col,col])
+                self.uv.extend([((j-.04)/n,v),((j+.04)/n,v)])
+            self.b.grid(strips,INK,closed=False,cap=False)
+
+    def wisps(self,guide,count,reach=9):
+        """Tiny air gaps open around the outside of a lock, closing at its root."""
+        for j in range(count):
+            pts=[]
+            a=TAU*(j/count)+self.rng.uniform(-.37,.37)
+            scale=self.rng.uniform(.68,1.28)
+            for i,(x,y,z,r) in enumerate(guide):
+                t=i/(len(guide)-1)
+                f=(reach*t**.77+r*.77*sin(pi*t)**.74)*scale
+                pts.append((x+f*cos(a+t),y+f*sin(a+t),z+f*cos(2*t-a),
+                            (1-t**2)*self.rng.uniform(1.1,2.6)+.23))
+            self.lock(pts,.86,5,3,1.16,0)
+
+    def bind(self,finish,title,bone):
+        if bone=='Head':
+            # Leave a soft arch of clearance for the highest brow poses.
+            # Orient the outermost tips towards the temple, keeping the
+            # central forehead curl free to fall between the eyebrows.
+            matrix=self.b.matrix
+            local=matrix.inverted()
+            for i,p in enumerate(self.b.v):
+                x,y,z=local@V(p)
+                if y>-.08 or z<-.035 or z>.12:continue
+                u=(abs(x)-.081)/.073
+                v=(z-.027)/.055
+                radius=(u*u+v*v)**.5
+                if radius>=1.38:continue
+                influence=min(1.,(-y-.08)/.025)
+                eased=max(.0,1.38-radius)
+                target=radius+.79*eased*eased/(eased+.085)
+                if radius>.001:
+                    scale=(target/radius-1)*influence
+                    x+=(.073 if x>0 else -.073)*u*scale
+                    z+=.055*v*scale
+                    # A soft point to the central fringe avoids a sharp
+                    # notch between the two arcs.
+                    if abs(x)<.042 and z<.073:
+                        t=1-abs(x)/.042
+                        z+=(.073-z)*t*t*(3-2*t)*.94*influence
+                    self.b.v[i]=tuple(matrix@V((x,y,z)))
+        obj=finish(title,bone)
+        m=obj.data
+        assert len(m.vertices)==len(self.uv)==len(self.colors)
+        dyes=m.color_attributes.new(name='Filaments',type='BYTE_COLOR',domain='POINT')
+        m.color_attributes.active_color=dyes
+        dyes.data.foreach_set('color',[v for c in self.colors for v in c])
+        uv=m.uv_layers.new(name='Fiber direction')
+        # Share seam normals, while avoiding reversed tangents in the final quad.
+        for f in m.polygons:
+            coords=[self.uv[i] for i in f.vertices]
+            wrap=max(p[0] for p in coords)-min(p[0] for p in coords)>.5
+            for i,(u,v) in zip(f.loop_indices,coords):
+                uv.data[i].uv=(u+(wrap and u<.5),v)
+        self.colors.clear()
+        self.uv.clear()
+
+
+def prince(h):
+    # Nape. Offset successive rows and vary the bends to break the resting
+    # silhouette against the high collar.
+    h.base((0,59,41),(207,177,192))
+    h.base((0,97,-28),(165,122,122))
+    for j in range(10):
+        a=(j-4.5)*.284
+        x=170*sin(a)
+        y=74+122*cos(a)
+        dx=39*sin(j*1.93)+31*sin(a)
+        dz=14*cos(j*2)+24*abs(a)
+        h.lock([(x*.49,125,79,27),(x*.89,y,26,54),(x,y+9,-68+dz,45),
+                (x+dx*.7,y+3,-128+dz,28),(x+dx*.84,y+23,-162+dz,11),
+                (x+dx*1.48,y+47,-162+dz,.4)],.68,12,3,.89,1)
+    # Broad layers gather under the topknot and turn up on the crown.
+    for j in range(10):
+        a=(j-4.5)*.294
+        x=178*sin(a)
+        y=80+139*cos(a)
+        dx=47*sin(j*1.32)+22
+        z=33*sin(j*2.16)
+        strand=[(-19+x*.25,74,220,28),(x*.52,115+76*cos(a),178,61),
+                (x*.88,y+12,102+z*.35,62),(x+dx*.58,y+12,23+z,39),
+                (x+dx,y+33,-24+z,21),(x+dx*1.33+13*sin(a),y+49,-21+z+33*cos(3.85*j),.3)]
+        h.lock(strand,.58,14,4,1.,3)
+        if j%3==0:h.wisps(strand,2,17)
+    for j in range(8):
+        a=(j-3.5)*.33
+        x=171*sin(a)
+        y=65+147*cos(a)
+        z=38*sin(j*1.75)
+        dx=56*cos(j*1.95)
+        lock=[(x*.54,164,169,13),(x*.7,y+19,79,32),(x,y+35,15+z,29),
+              (x+dx*.44,y+46,-39+z,19),(x+dx,y+44,-68+z,9),(x+dx*1.42,y+38,-55+z,.4)]
+        h.lock(lock,.59,12,4,1.17,4)
+        if j%2==0:h.wisps(lock,2,16)
+    # The temple locks have different windward and leeward sweeps. Ear lobes
+    # and both brows stay readable from the front.
+    for s in (-1,1):
+        def signed(points):return [(s*x,y,z,r) for x,y,z,r in points]
+        for j in range(5):
+            y=-85+40*j
+            z=137-49*j+14*sin(2*j+s)
+            length=23*sin(1.41*j)-s*14
+            strand=signed([(75,18,182-j*12,28),(172,y+13,z+39,48),
+                (206,y,z-13,48),(218+length*.45,y+23,z-48,31),
+                (247+length,y+69,z-49,14),(266+length,y+97,z-26+19*sin(2.5*j+s),.2)])
+            h.lock(strand,.78,15,4,.97,3)
+            if j%2==0:h.wisps(strand,2,14)
+            if j<4:
+                transition=signed([(138,y+22,z+64,13),(196,y+13,z+7,27),
+                            (222,y+40,z-22,22),(228+length*.4,y+83,z-41,14),
+                            (265+length*.72,y+116,z-54+18*sin(j*1.91+s),.4)])
+                h.lock(transition,.73,12,4,1.07,3)
+                h.wisps(transition,2,14)
+        strand=signed([(121,-86,137,32),(174,-113,81,37),
+                       (183,-111,32,29),(166,-112,-18,15),(177,-98,-74,.32)])
+        h.lock(strand,.61,13,4,1.,2)
+        h.wisps(strand,2,8)
+    # The part sits off-centre, above his left eye. Several long, independent
+    # C shapes overlap across the brow, then peel away in opposite directions.
+    bangs=[
+        [(7,-57,174,32),(57,-150,132,54),(20,-190,87,35),(-10,-198,54,19),(-45,-187,43,1)],
+        [(59,-106,155,25),(83,-154,98,26),(111,-158,76,16),(132,-144,42,11),(123,-149,11,.35)],
+        [(85,-21,192,47),(140,-99,148,52),(163,-123,87,38),(163,-131,18,19),(183,-125,-7,.4)],
+        [(53,-107,185,34),(134,-142,149,47),(179,-112,94,42),(199,-117,50,23),(239,-92,36,9),(248,-62,56,.36)],
+        [(47,-42,184,37),(119,-85,195,42),(188,-81,163,36),(221,-61,158,20),(241,-33,187,.35)],
+        [(52,-87,172,39),(12,-155,115,56),(-62,-183,82,41),(-107,-165,68,21),(-144,-129,86,.29)],
+        [(45,-82,205,35),(-52,-120,164,66),(-121,-137,97,63),(-162,-140,47,29),(-152,-138,10,.4)],
+        [(12,-66,201,24),(-59,-107,167,53),(-139,-123,79,58),(-204,-98,39,31),(-244,-91,49,12),(-254,-74,76,.27)],
+        [(56,-98,195,25),(24,-158,148,48),(-39,-199,104,48),(-97,-195,104,30),(-149,-169,72,.5)],
+        [(61,-112,181,21),(8,-166,166,35),(-55,-191,143,47),(-141,-149,88,33),(-181,-115,59,19),(-216,-89,76,.3)],
+        [(-2,-2,189,36),(-92,-38,214,62),(-166,-78,177,48),(-221,-91,161,23),(-242,-73,195,.2)],
+        [(23,-65,213,27),(-68,-99,183,52),(-122,-140,136,45),(-190,-125,124,20),(-217,-96,153,.3)],
+        [(16,9,195,21),(-57,-74,231,43),(-130,-98,203,36),(-192,-91,194,21),(-221,-79,210,9),(-218,-43,249,.5)],
+        [(-129,-87,130,33),(-37,-133,181,52),(58,-147,222,40),(103,-128,215,17),(113,-95,190,.4)],
+        [(-43,-85,191,17),(25,-127,220,26),(92,-110,248,20),(100,-88,273,9),(78,-68,296,.3)]
+    ]
+    for j,strand in enumerate(bangs):
+        h.lock(strand,.58,16,5,1.04,5,normal=(0,-1,.37))
+        if j in (1,3,4,8,10,12,14):h.wisps(strand,3,13)
+    # Small dark flyaways at the top turn through finer arcs than the masses.
+    for strand in [
+        [(53,-130,146,6),(46,-202,94,7),(21,-208,53,4),(-18,-201,38,.5)],
+        [(-41,-132,197,9),(-120,-157,170,8),(-176,-152,166,4),(-208,-127,202,.35)],
+        [(16,-131,194,8),(79,-150,238,7),(109,-126,270,4),(88,-88,304,.27)],
+        [(-103,-111,176,6),(-160,-143,128,8),(-227,-129,102,4),(-257,-97,123,.27)]
+    ]:
+        h.lock(strand,.6,8,4,1.21,1)
+        h.wisps(strand,1,9)
+    for j in range(8):
+        f=j/7
+        strand=[(63,-121,164+j*3,6),(35,-188,128+j*5,11),
+                (-47,-222,62+j*12,8),(-117,-194,82+j*6,4),
+                (-137-j*4,-159,63+j*9,.2)]
+        if j>3:
+            strand=[(-19,-147,171,4),(18,-170,208+j*3,7),(69,-160,249-j*3,6),
+                (114,-133,242+j*3,3),(127,-107,266+j*4,.31)]
+        h.lock(strand,.55,8,3,1.09,1)
+        h.wisps(strand,2,8)
+
+
+def coiffe(b,finish,girl):
+    h=Hair(b,girl)
+    if girl:
+        princess(h)
+        h.bind(finish,'Aurora • gathered locks','Head')
+        ponytail(h)
+        h.bind(finish,'Ponytail • drifting silk','Ponytail')
+    else:
+        prince(h)
+        h.bind(finish,'Zephyr • swept layers','Head')
+
+
+def princess(h):
+    h.base((0,64,38),(202,164,191))
+    h.base((0,94,-26),(157,109,140))
+    h.base((0,-76,147),(89,91,64))
+    # Hair swept up from the nape. The quiff is divided by a subtle widow's
+    # peak. Layers overlap at the roots where the ponytail gathers.
+    for j in range(11):
+        a=(j-5)*.234
+        x=166*sin(a)
+        y=52+156*cos(a)
+        z=-156+53*abs(a)
+        h.lock([(x*.66,y*.63,z,12),(x*.96,y*.9,z+43,39),
+                (x,y,z+102,46),(x*.87+13,y+4,84,41),(x*.52+38,183,202,34),
+                (66,148,231,8)],.5,13,4,.98,3)
+    for s in (-1,1):
+        def signed(guide):return [(s*x,y,z,r) for x,y,z,r in guide]
+        for j in range(4):
+            h.lock(signed([(4,32-j*22,188,19),(97,-17-j*22,205-j*12,46),
+                    (168,-31-j*20,158-j*23,55),(199,-10-j*12,92-j*16,46),
+                    (184,72,42-j*11,43),(133,166,94-j*12,39),
+                    (54+s*48,172,198,15)]),.59,13,4,1.,3)
+        # Two soft curtains, loosely threaded with delicate face-framing locks.
+        lift=18 if s>0 else -2
+        curtain=[
+            [(1,-94,159,12),(41,-151,151,32),(93,-163,112+lift,39),
+             (151,-127,48+lift,35),(192,-113,20+lift,19),(215,-69,50+lift,.31)],
+            [(1,-61,192,21),(50,-132,181,45),(93,-162,132+lift,42),
+             (143,-158,86+lift,38),(177,-121,58+lift,29),(219,-62,79+lift,.28)],
+            [(3,-105,178,8),(31,-169,176,17),(76,-190,149+lift,15),
+             (136,-183,96+lift,13),(182,-129,79+lift,8),(194,-101,90+lift,.27)],
+            [(0,-57,203,13),(65,-117,191,29),(124,-137,136+lift,26),
+             (163,-97,91+lift,29),(203,-21,95+lift,.3)]
+        ]
+        for j,guide in enumerate(curtain):
+            strand=signed(guide)
+            h.lock(strand,.56,16,5,1.11,5,normal=(0,-1,.26))
+            if j==1:h.wisps(strand,3,8)
+        # Subtle asymmetry at the cheek. The lower curl is well clear of
+        # the smile even with the head turned and cheeks lifted.
+        h.lock(signed([(148,-101,112,19),(184,-103,63,22),
+                (182,-105,14,16),(166,-104,-33,8),(177,-106,-65,.33)]),.58,12,4,1.,2)
+        tendril=signed([(139,-123,115,9),(172,-139,28,12),(162,-136,-38,10),
+                 (184,-116,-107,8),(194,-134,-161-9*s,5),(164,-158,-206-15*s,.22)])
+        h.lock(tendril,.59,10,5,1.17,3)
+        h.wisps(tendril,2,10)
+        loose=signed([(124,-114,118,8),(196,-121,62,9),(213,-86,-4,6),
+                     (208,-107,-77,3),(227,-123,-132,.22)])
+        h.lock(loose,.66,9,5,1.16,1)
+        h.wisps(loose,2,6)
+
+
+def ponytail(h):
+    # A thick rising wave rolls into long, separate mid-lengths. Each curl
+    # varies in bend and phase before it opens into the wind.
+    for j in range(14):
+        angle=TAU*j/14
+        y=.87*sin(angle)+.08*sin(3.8*j)
+        z=.93*cos(angle)+.16*cos(j*4.23)
+        lag=sin(j*2.24)
+        drop=sin(j*3.87)
+        reach=cos(j*3.71)
+        guide=[
+            (53,141,201,25),
+            (125+37*z,186+52*y,282+44*z,50),
+            (228+37*z,222+66*y,255+59*z,56),
+            (311+27*z,261+86*y,95+68*z+34*lag,50),
+            (386+39*lag,302+96*y,-27+91*z+45*lag,42),
+            (512+43*lag,338+102*y,-94+111*z+58*lag,40),
+            (651+51*lag,368+120*y,-106+119*z+73*lag,31),
+            (762+66*lag,382+122*y,-122+148*z+67*lag,26),
+            (810+83*lag,423+109*y,-201+133*z+79*lag,24),
+            (799+85*lag+46*reach,459+110*y,-302+133*z+99*drop,14),
+            (699+113*lag+68*reach,486+92*y,-330+116*z+139*drop,.39)]
+        h.lock(guide,.67,15,5,1.+.08*z,5,normal=(0,-1,.32),turn=.64)
+        if j in (0,1,3,6,9,10,12):h.wisps(guide,3,42)
+    # A few intentional silhouette curves stand away from the denser mass.
+    for strand in [
+        [(56,148,190,8),(139,177,339,17),(262,211,315,15),(379,234,123,15),
+         (481,237,44,11),(641,244,59,7),(794,294,124,4),(915,401,101,.19)],
+        [(62,156,210,9),(163,171,286,16),(267,158,177,24),(333,124,86,18),
+         (438,131,-9,17),(584,213,-7,14),(697,295,21,11),(793,349,37,6),(857,404,5,.18)],
+        [(49,154,217,11),(167,288,267,21),(261,350,136,14),(313,384,-53,20),
+         (506,419,-272,17),(674,445,-286,9),(780,435,-314,5),(836,423,-374,.2)],
+        [(63,155,218,9),(216,233,299,23),(317,258,155,26),(403,294,-36,19),
+         (606,333,-135,16),(763,332,-133,14),(814,387,-171,10),
+         (827,419,-298,9),(769,445,-409,6),(677,483,-425,3),(627,452,-389,.21)],
+        [(51,131,227,5),(170,193,369,9),(278,209,332,8),(355,235,218,6),(389,278,112,3),
+         (413,327,73,.21)]
+    ]:
+        h.lock(strand,.55,10,5,1.14,2)
+        h.wisps(strand,2,11)
+
+
+def cabochon(b,p,r,gem):
+    """Shallow translucent-looking inset with a raised double bezel."""
+    with b.at(p):
+        b.ball((0,0,0),(1.37*r,.47*r,1.35*r),'gold',18,7)
+        b.ring((0,-.42*r,0),1.08*r,.125*r,'lightgold',True,20,5)
+        b.ball((0,-r*.46,0),(r,.64*r,r),gem,18,9)
+        b.ball((-.35*r,-1.032*r,.34*r),(.098*r,.057*r,.161*r),'white',7,4)
+        b.ball((.51*r,-.894*r,.43*r),.072*r,'white',6,4)
+
+
+def filigree(b,points,radii,color='gold',detail=3):
+    b.curve(points,radii,color,6,detail)
+
+
+def guan(b):
+    # The small topknot is enclosed by an openwork guan. Bent gilt fins
+    # curl over the hair, and a transverse hairpin supports the crown.
+    with b.at((-.033,.048,.016),(.012,-.067,-.032)):
+        b.ball((0,.005,.246),(.102,.094,.098),'14121F',20)
+        for i in range(7):
+            a=(i-3)*.0275
+            k=1-.39*(a/.085)**2
+            crest=[(a,-.066*k,.254),(a,-.069*k,.284),(a,-.025*k,.27+.082*k),
+                   (a,.032*k,.282+.074*k),(a,.085*k,.242+.062*k),(a,.092*k,.259)]
+            filigree(b,crest,[.011,.014,.014,.013,.012,.009],
+                     '2B1E28' if i%2 else '231720')
+        for z,r,c in [(.218,.107,'gold'),(.239,.11,'navy'),(.262,.108,'gold')]:
+            b.lathe((0,0,z),[(-.015,r-.008),(-.011,r),(.009,r),(.013,r-.004)],c,32)
+        for i in range(8):
+            a=TAU*(i+.5)/8
+            with b.at((.111*sin(a),-.111*cos(a),.244),rot=(0,0,a)):
+                filigree(b,[(-.042,.007,-.011),(-.023,-.001,.003),(-.009,-.006,.023),
+                    (.012,-.006,.022),(.021,-.004,.008),(.012,-.007,-.002),
+                    (.003,-.008,.004)],[.003,.004,.005,.005,.004,.003,.0016])
+                b.ball((.026,-.002,-.009),.005,'lightgold',8,4)
+        for s in (-1,1):
+            path=[(.053*s,-.068,.257),(.047*s,-.059,.309),(.042*s,-.014,.353),
+                  (.052*s,.046,.359),(.067*s,.077,.324),(.081*s,.063,.302)]
+            filigree(b,path,[.006,.008,.009,.009,.008,.0024])
+            filigree(b,[(s*.057,-.085,.274),(s*.082,-.084,.307),(s*.091,-.06,.314),(s*.099,-.059,.29),
+                         (s*.09,-.063,.279),(s*.08,-.075,.286)],.004)
+            filigree(b,[(.077*s,0,.25),(.124*s,0,.257),(.144*s,.005,.293),(.162*s,.007,.306)],
+                     [.012,.008,.014,.004])
+            filigree(b,[(.129*s,-.006,.264),(.139*s,-.011,.283),(.149*s,-.009,.297)],
+                     [.002,.008,.001],'teal')
+        filigree(b,[(0,-.089,.282),(0,-.069,.334),(0,-.035,.365),
+                    (0,.021,.379),(0,.071,.355),(0,.105,.309),(0,.115,.274)],
+                 [.021,.021,.02,.021,.019,.015,.013])
+        filigree(b,[(0,-.089,.307),(0,-.06,.368),(0,.001,.392),(0,.062,.369),(0,.097,.338)],
+                 [.005,.007,.007,.004,.002],'lightgold')
+        cabochon(b,(0,-.104,.296),.032,'jade')
+        with b.at((0,.117,.276),rot=(0,0,pi)):
+            cabochon(b,(0,0,0),.019,'jade')
+
+
+def phoenix(b):
+    # Open wings built from overlapping swept feathers. Each has a raised
+    # midrib, turquoise inlay and a separate tip against the sky.
+    with b.at((0,-.145,.209)):
+        for s in (-1,1):
+            for j in range(6):
+                x=.149+.007*j
+                feather=[(s*.014,0,-.002),(s*.059,.001,.008+j*.004),
+                         (s*.095,.009,.011+j*.009),(s*x,.023,.008+j*.013),
+                         (s*(x+.044-.007*j),.037,.017+j*.022)]
+                filigree(b,feather,[.006,.009,.011,.006,.0004])
+                filigree(b,[(x,y-.009,z+.002) for x,y,z in feather],
+                         [.001,.002,.0047,.0016,.0002],'teal' if j in (1,2,3) else 'lightgold')
+            for j in range(2):
+                filigree(b,[(s*.04,-.002,.008),(s*(.062+.008*j),-.014,.032),
+                         (s*(.072+.009*j),-.004,.076),(s*(.055+.02*j),.008,.111+.018*j)],
+                        [.009,.012,.007,.0003])
+            for j in range(5):
+                x=.069+.017*j
+                filigree(b,[(x*s,-.008,.018+.006*j),((x-.007)*s,-.014,.011+.006*j),
+                         ((x-.003)*s,-.012,-.002+.003*j),((x+.011)*s,-.009,-.007+.002*j)],
+                         [.002,.004,.003,.0005])
+        filigree(b,[(0,0,0),(.024,.006,.031),(.018,.008,.078),(-.013,.006,.084),
+                 (-.04,.004,.071),(-.061,.008,.072)],[.029,.015,.009,.014,.007,.0002],detail=5)
+        b.ball((-.02,.002,.082),(.019,.014,.017),'gold',12)
+        b.ball((-.024,-.012,.085),.0039,'eyes',8,4)
+        filigree(b,[(-.03,-.005,.081),(-.045,-.006,.076),(-.052,-.003,.065)],
+                 [.007,.005,.001],'brass')
+        for j in range(3):
+            filigree(b,[(-.016,0,.088),(-.027+.011*j,.002,.106),
+                        (-.048+.016*j,.004,.108+.012*j),(-.051+.018*j,.01,.119+.013*j)],
+                     [.003,.003,.002,.0007])
+        with b.at((0,-.007,.014),rot=(0,.34,0)):
+            cabochon(b,(0,0,0),.025,'C3233B')
+    # Gilt hairpins, small branching leaves and red begonia blossoms sit
+    # directly above the animated pearl and silk pendants at the temples.
+    for s in (-1,1):
+        filigree(b,[(s*.01,-.15,.207),(s*.116,-.103,.194),(s*.188,-.09,.151),
+                    (s*.226,-.064,.144),(s*.263,-.033,.133)],.006)
+        with b.at((s*.192,-.118,.156),rot=(0,.18*s,.38*s)):
+            for j in range(5):
+                with b.at(rot=(0,j*TAU/5,0)):
+                    b.ball((0,.002,.016),(.012,.009,.018),'CC2B45',8,5)
+                    filigree(b,[(0,-.007,0),(-.002,-.009,.016),(0,-.009,.026)],
+                             [.002,.0018,.0005],'pink',2)
+            b.ball((0,-.008,0),.009,'lightgold',10)
+            filigree(b,[(.02*s,0,.003),(.039*s,.001,.018),(.076*s,.011,.014),
+                        (.079*s,.012,.034),(.062*s,.009,.038),(.054*s,.01,.029)],.0028)
+            for j in range(3):
+                filigree(b,[(.046*s,0,.002),((.071+.007*j)*s,.001,-.021+.014*j),
+                            ((.094+.011*j)*s,.003,-.017+.023*j)],[.001,.008,.0004])
+            b.ball((.063*s,.004,.034),.006,'rose',7)
+            for j in range(2):
+                x=(.066+.03*j)*s
+                filigree(b,[(x,.002,.002),(x+.008*s,.014,-.034),
+                    (x+.01*s,.012,-.061-.024*j)],.0017)
+                b.ball((x+.01*s,.011,-.066-.024*j),(.006,.006,.011),
+                       'rose' if j else 'jade',8,5)
+
+
+def crown(b,finish,girl,z0):
+    with b.at((0,0,z0),scale=.82 if girl else .907):
+        if girl:phoenix(b)
+        else:guan(b)
+    finish('凤冠 • Phoenix' if girl else '龙冠 • Coiled jade','Head')

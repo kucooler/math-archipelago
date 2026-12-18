@@ -6,8 +6,10 @@ from atelier import *
 from students import tailor_weights
 from stride import gait, cloth_pose
 from motions import extra_clips,extra_pose,extra_y
-from likeness import complexion,coiffe
+from likeness import complexion
 from regalia import *
+from tresses import coiffe,crown
+from welcome import greeting
 
 def build_student(girl):
     sc=reset()
@@ -30,24 +32,26 @@ def build_student(girl):
         obj=b.finish(label)
         bound[obj]=bone
         return obj
-    z0=1.18+(.169 if girl else 0)
-    shoulder=z0-.27
-    hip=.584+(.103 if girl else 0)
+    z0=1.263+(.135 if girl else 0)
+    shoulder=z0-(.224 if girl else .214)
+    hip=.667+(.069 if girl else 0)
     knee=hip*.54
     z0-=.021 if girl else .015
-    with b.at((0,0,z0),scale=.82 if girl else .907):
+    headScale=.801 if girl else .755
+    with b.at((0,0,z0),scale=(.82 if girl else .907)*headScale):
         complexion(b,finish,name,girl)
         b.col=hair
         coiffe(b,finish,girl)
     b.col=cloth
     tailoring(b,finish,girl,hip,shoulder,z0)
     b.col=gear
-    crown(b,finish,girl,z0)
+    with b.at((0,0,z0*(1-headScale)),scale=headScale):
+        crown(b,finish,girl,z0)
     b.col=limbs
     bones={'Hips':((0,0,hip),(0,0,hip+.093),None),
         'Spine':((0,0,hip+.093),(0,0,shoulder),'Hips'),
         'Head':((0,0,shoulder),(0,0,z0+.21),'Spine')}
-    if girl:bones['Ponytail']=((-.061,.141,z0+.18),(-.27,.274,z0-.164),'Head')
+    if girl:bones['Ponytail']=((.036,.093,z0+.138),(.318,.214,z0-.097),'Head')
     sides=[(-1,'.R'),(1,'.L')]
     for s,end in sides:
         x=.086*s
@@ -83,13 +87,14 @@ def build_student(girl):
         obj.vertex_groups.new(name=label).add(range(len(obj.data.vertices)),1,'REPLACE')
         tailor_weights(obj,label,hip,knee,bones,girl)
         articulate(obj,label,bones)
-        weave_uvs(obj)
+        weave_uvs(obj,girl,hip,shoulder)
         obj.parent=rig
         obj.modifiers.new('Pose','ARMATURE').object=rig
     # Each motion loops in place, with the stride following the game's speed.
     anim=rig.animation_data_create()
     clips=[('Idle',72),('Walk',24),('Run',20),('Jump',28),('Cast',36)]
     clips.extend(extra_clips)
+    clips.append(("Welcome",96))
     actions=[]
     for label,duration in clips:
         act=bpy.data.actions.new(label)
@@ -119,6 +124,7 @@ def build_student(girl):
             cloth_pose(motion,label,p)
             robe_flex(motion,girl,label,p)
             motion.update(wind_pose(label,p,girl))
+            if label=="Welcome":offset=greeting(motion,bones,girl,p)
             for joint in rig.pose.bones:
                 basis=joint.bone.matrix_local.to_quaternion()
                 q=motion.get(joint.name,(0,0,0))
@@ -140,8 +146,8 @@ def build_student(girl):
     bpy.ops.object.select_all(action='DESELECT')
     for o in [*bound,rig]:o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(ROOT/'dist/v7'/f'{royal}.glb'),use_selection=True,export_format='GLB',
-        export_animation_mode='NLA_TRACKS',export_anim_slide_to_zero=True,export_force_sampling=True,export_skins=True,export_texcoords=True)
-    anim.action=actions[0]
+        export_image_format='JPEG',export_image_quality=91,export_animation_mode='NLA_TRACKS',export_anim_slide_to_zero=True,export_force_sampling=True,export_skins=True,export_texcoords=True)
+    anim.action=actions[-1]
     sc.frame_set(1)
     b.col=studio
     b.box((0,0,-.042),(200,200,.08),'FCEBF3' if girl else 'FFF3D7')

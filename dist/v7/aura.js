@@ -1,10 +1,12 @@
+import {hallOffset,hallRise} from './path.js'
 import * as T from '../three.min.js'
 
 // Depth-tested lantern halos. Offset the centre toward the viewer by the
 // radius of each lantern so the glow begins just outside the opaque silk.
 export function lanterns(scene){
   const v=[],q=[],idx=[]
-  function light(x,y,z,r){
+  function light(x,y,z,r,ascent=false){
+    if(z<0&&!ascent){y+=hallRise;z-=hallOffset}
     const i=v.length/3
     for(let k=0;k<4;k++){
       v.push(x,y,z)
@@ -13,8 +15,10 @@ export function lanterns(scene){
     idx.push(i,i+2,i+3,i+3,i+1,i)
   }
   for(const s of [-1,1]){
-    for(const z of [25.395,20.46,15.53,12.236])light(s*2.204,1.22,z,.215)
+    light(s*2.204,1.223,25.396,.219)
+    for(const z of [22.106,18.816,15.526,12.236])light(s*2.204,1.13,z,.158)
     for(const z of [7.35,.55])light(s*5.55,1.33,z,.31)
+    for(let j=1;j<60;j+=9)light(3.12*s,(j+1)*.16+1.17,-(j+.5)*.4,.22,true)
     for(const x of [2.81,7.84])light(s*x,6.13,-6.31,.43)
     for(const z of [8.66,12.45,16.23])light(7.168*s,6.28,-z,.44)
     for(const x of [3.96,5.78])for(const z of [9.766,15.155])light(s*x,6.74,-z,.4)

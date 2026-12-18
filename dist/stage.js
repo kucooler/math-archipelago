@@ -70,14 +70,16 @@ export function performer(student,style=0){
   // the same normalized distance while blending through a change of gait.
   const longLegs=!!avatar.getObjectByName('Ponytail')
   const stepLength=longLegs?[1.16,2.19]:[1.02,1.94]
-  const {Idle,Walk,Run}=actions
+  const {Idle,Walk,Run,Welcome}=actions
+  let greeting=0
   const layers=Object.values(actions)
   let ready=false
   function startMixer(){
     if(ready)return
     ready=true
-    for(const clip of layers)clip.setEffectiveWeight(clip===Idle?1:0)
+    for(const clip of layers)clip.setEffectiveWeight(clip===Idle?1-greeting:clip===Welcome?greeting:0)
     Idle.play()
+    Welcome?.play()
     Walk.setEffectiveTimeScale(0).play()
     Run.setEffectiveTimeScale(0).play()
   }
@@ -196,16 +198,16 @@ export function performer(student,style=0){
     Run.time=stride*Run.getClip().duration
     const f=1-Math.exp(-(solo?23:28)*dt)
     for(const clip of layers){
-      const target=solo?Number(clip===solo):clip===Walk?walk*(1-blend):clip===Run?walk*blend:clip===Idle?1-walk:0
+      const target=solo?Number(clip===solo):clip===Walk?walk*(1-blend):clip===Run?walk*blend:clip===Idle?(1-walk)*(1-greeting):clip===Welcome?(1-walk)*greeting:0
       const w=clip.weight+(target-clip.weight)*f
       clip.setEffectiveWeight(w<.0001?0:w)
-      if(!target&&w<.0001&&clip!==Idle&&clip!==Walk&&clip!==Run&&clip.isScheduled())clip.stop()
+      if(!target&&w<.0001&&clip!==Idle&&clip!==Walk&&clip!==Run&&clip!==Welcome&&clip.isScheduled())clip.stop()
     }
     if(hasPose)head.quaternion.copy(rest)
     mixer.update(dt)
     express(dt)
   }
-  return {avatar,mixer,actions,play,tick,get speed(){return pace},get stride(){return stride},get name(){return animation},get locked(){return locked},get phase(){return Math.min(1,time/period)}}
+  return {avatar,mixer,actions,play,tick,set welcome(v){greeting=Welcome?v:0},get speed(){return pace},get stride(){return stride},get name(){return animation},get locked(){return locked},get phase(){return Math.min(1,time/period)}}
 }
 
 // A shell around the camera. The upper sky and two cloud decks have different

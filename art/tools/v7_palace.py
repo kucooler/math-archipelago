@@ -570,6 +570,48 @@ def interior():
     throne()
     finish('Lingxiao • heavenly meridian')
 
+def ascent():
+    # The scene locates the hall 24 m beyond the garden. Each run
+    # gains 16 cm over a depth of 40 cm and meets the original top flight.
+    for j in range(60):
+        y=-24+(j+.5)*.4
+        z=(j-59)*.16
+        box((0,y,z-.70),(8.67,.412,1.30),'bluemist')
+        box((0,y,z-.052),(8.71,.412,.103),'marble' if j%4 else 'pearl')
+        box((0,y-.201,z-.025),(8.74,.018,.044),'alabaster')
+        # Teal braid and gilded lamps converge towards the summit.
+        # Adjacent floor treads cross the braid without a separate ramp.
+        for side in sides:
+            box((side*1.25,y,z-.072),(.168,.414,.166),'glaze')
+            box((side*1.34,y,z-.07),(.036,.416,.166),'gold')
+            box((side*1.13,y,z-.07),(.042,.416,.166),'gold')
+            if j%9==1:
+                x=3.12*side
+                lathe((x,y,z),[(-.16,.34),(.06,.34),(.20,.24),(.31,.25),(.48,.16),(.69,.15),(.81,.31)],'pearl',8)
+                lathe((x,y,z),[(.8,.36),(.89,.33),(.93,.265)],'brass',8)
+                lathe((x,y,z),[(.88,.252),(1.427,.252)],'butter',8)
+                lathe((x,y,z),[(1.4,.34),(1.47,.39),(1.54,.23),(1.61,.14),(1.82,.021)],'gold',8)
+                for k in range(4):
+                    a=TAU*k/4
+                    px=x+.245*cos(a);py=y+.245*sin(a)
+                    rod([(px,py,z+.86),(px,py,z+1.44)],.031,'brass',5)
+            box((4.11*side,y,z),(.49,.403,.15),'pearl')
+            box((3.72*side,y,z),(.072,.406,.009),'gold')
+            if j%3==1:
+                with b.at((3.40*side,y,z+.006),(0,0,pi/4)):
+                    box((0,0,0),(.23,.23,.009),'gold')
+                    box((0,0,.002),(.16,.16,.009),'jadeite')
+    for side in sides:
+        x=4.13*side
+        rail((x,-24,-9.44),(x,0,.16),20)
+        for i in range(1,6):
+            y=-24+4*i
+            z=-9.6+i*1.6
+            lathe((x,y,z),[(-3.2,.14),(-2,.5),(-1,.76),(-.66,.84),(-.65,.55),(-.21,.45)],'granite',8)
+            box((x,y,z-.64),(1.36,1.1,.09),'gold')
+    finish('Lingxiao • flight above the clouds')
+
+ascent()
 terrace()
 envelope()
 upper_hall()

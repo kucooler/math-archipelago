@@ -2,9 +2,9 @@ import {clamp} from './path.js'
 
 export function controls(element,stick,callbacks){
   const keys=new Set(),fingers=new Map()
-  let pointer=null,axisX=0,axisY=0
+  let pointer=null,axisX=0,axisY=0,tap=null
   function clear(){
-    pointer=null
+    pointer=tap=null
     keys.clear()
     fingers.clear()
     axisX=axisY=0
@@ -35,6 +35,7 @@ export function controls(element,stick,callbacks){
     callbacks.dismiss()
     element.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,e)
+    tap=fingers.size===1?e:null
   }
   const distance=()=>{
     const [a,b]=fingers.values()
@@ -43,6 +44,7 @@ export function controls(element,stick,callbacks){
   element.onpointermove=e=>{
     const prev=fingers.get(e.pointerId)
     if(!prev)return
+    if(tap&&Math.hypot(tap.clientX-e.clientX,tap.clientY-e.clientY)>8)tap=null
     if(fingers.size===2){
       const before=distance()
       fingers.set(e.pointerId,e)
@@ -53,7 +55,12 @@ export function controls(element,stick,callbacks){
       fingers.set(e.pointerId,e)
     }
   }
-  element.onpointerup=element.onlostpointercapture=element.onpointercancel=e=>fingers.delete(e.pointerId)
+  element.onpointerup=e=>{
+    if(tap?.pointerId===e.pointerId)callbacks.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
+    fingers.delete(e.pointerId)
+    tap=null
+  }
+  element.onlostpointercapture=element.onpointercancel=e=>{tap=null;fingers.delete(e.pointerId)}
   element.addEventListener('wheel',e=>{
     e.preventDefault()
     callbacks.look(0,0,Math.exp(clamp(e.deltaY*.001,-.22,.22)))

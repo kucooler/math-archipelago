@@ -1,3 +1,4 @@
+import {imageHeader} from '../scripts/image-header.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -12,15 +13,10 @@ import {family,constellation} from '../dist/v7/family.js'
 const read=name=>readFileSync(new URL('../dist/v7/'+name,import.meta.url))
 async function assets(){
   const data={cloud:new T.Texture()}
-  // Node test runner has no DOM image decoder. Use the embedded PNG size.
   globalThis.self=globalThis
-  globalThis.createImageBitmap=async blob=>{
-    const bytes=Buffer.from(await blob.arrayBuffer())
-    assert.equal(bytes.readUInt32BE(0),0x89504e47)
-    return {width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)}
-  }
+  globalThis.createImageBitmap=imageHeader
   let length=0
-  for(const name of ['Prince','Princess','Lingxiao','Nantian','Yaochi']){
+  for(const name of ['Prince','Princess','Lingxiao','Nantian','Yaochi','Tiantai']){
     const raw=read(name+'.glb')
     length+=raw.length
     data[name]=await new T.GLTFLoader().parseAsync(new Uint8Array(raw).buffer,'')
@@ -30,40 +26,43 @@ async function assets(){
     model.scene.traverse(o=>{
       if(o.isBone)bones++
       if(!o.isMesh)return
-      if(o.material.map?.image?.width>0)maps++
+      if(o.material.map?.image?.width>=1024)maps++
       for(const key in o.morphTargetDictionary)expressions.add(key)
       meshes++
       assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
     })
     if(name.startsWith('Prince')){
-      assert.equal(model.animations.length,10)
-      assert.ok(meshes<=20&&bones>=63&&maps>=2)
+      assert.equal(model.animations.length,11)
+      assert.ok(model.animations.some(a=>a.name==="Welcome"&&a.duration>2))
+      assert.ok(meshes<=20&&bones>=(name==="Prince"?59:64)&&maps>=2)
       assert.equal(expressions.size,41)
     }else if(name==='Yaochi'){
       for(let i=1;i<=7;i++)assert.ok(model.scene.getObjectByName('Koi_'+i))
+    }else if(name==='Nantian'){
+      assert.ok(meshes<=6&&model.scene.children.some(o=>o.name.startsWith('Gate_')))
     }else assert.ok(meshes<=5)
   }
-  assert.ok(length<12e6)
+  assert.ok(length<21*1024**2)
   return data
 }
 
 test('a continuous route across the white bridge, through the gates and back',()=>{
   const p={x:0,y:0,z:30}
   const seen=new Set()
-  for(let k=0;k<900;k++){
+  for(let k=0;k<1450;k++){
     const y=p.y
     step(p,0,-.05)
     assert.ok(Math.abs(p.y-y)<.15)
     seen.add(location(p.x,p.z))
   }
-  assert.equal(p.y,2.4)
-  assert.ok(p.z>=-13.66&&p.z< -13.5)
+  assert.equal(p.y,12)
+  assert.ok(p.z>=-37.66&&p.z< -37.5)
   assert.equal(seen.size,7)
-  step(p,0,43)
+  step(p,0,67)
   assert.equal(location(p.x,p.z),'莲华台')
-  assert.ok(!canWalk(3.18,12)&&!canWalk(11,5)&&!canWalk(4,-7.4)&&!canWalk(2.21,18))
+  assert.ok(!canWalk(3.18,12)&&!canWalk(11,5)&&!canWalk(4,-31.4)&&!canWalk(1.41,11)&&!canWalk(2,12.46)&&!canWalk(2.21,18))
   assert.equal(floor(-9,4),.17)
-  const arm=boom({x:4,y:3.8,z:-9},{x:0,y:0,z:1},5)
+  const arm=boom({x:4,y:13.4,z:-33},{x:0,y:0,z:1},5)
   assert.ok(arm>.4&&arm<1.2)
   // The terrace railing has an opening where it joins the bridge.
   assert.equal(boom({x:0,y:1.15,z:23},{x:0,y:0,z:1},4.2),4.2)
@@ -117,7 +116,7 @@ test('packed cast and courtyard, touch, switching, expressions, outfits and the 
   const sheet=$('#sheet')
   sheet.showModal=()=>sheet.open=true
   sheet.close=()=>sheet.open=false
-  const saved=new Map()
+  const saved=new Map([['film',true]])
   const ui=interfaceFor(game,family(window.localStorage),{
     get:(id,fallback)=>saved.get(id)??fallback,
     set:(id,v)=>saved.set(id,v)
@@ -128,11 +127,14 @@ test('packed cast and courtyard, touch, switching, expressions, outfits and the 
   for(let i=0;i<51;i++)tick()
   assert.ok(game.opening&&$('#hud').hidden)
   for(let n=0;n<215;n++)tick()
-  assert.ok(game.camera.position.y>2.35)
+  assert.ok(game.camera.position.y<1.22&&game.camera.position.z<34&&game.camera.fov>60)
   click('#skip')
-  assert.ok(game.camera.position.y>2.35)
+  assert.ok(game.camera.position.y<1.22&&game.camera.position.z<34&&game.camera.fov>60)
   game.resize(1024,768)
   assert.ok(!game.opening&&!$('#hud').hidden)
+  assert.ok($('#hud').classList.contains('welcome'))
+  click('#depart')
+  assert.ok(!$('#hud').classList.contains('welcome'))
   const stick=$('#stick')
   stick.setPointerCapture=()=>{}
   stick.getBoundingClientRect=()=>({width:110,height:110,left:0,top:0})
@@ -147,7 +149,7 @@ test('packed cast and courtyard, touch, switching, expressions, outfits and the 
   tick()
   assert.ok(game.pair.hero.body.position.distanceTo(position)<.17)
   const last=game.pair.friend.body.position.clone()
-  for(let i=0;i<226;i++){
+  for(let i=0;i<430;i++){
     tick()
     const q=game.pair.friend.body.position
     assert.ok(last.distanceTo(q)<.25)
@@ -158,7 +160,8 @@ test('packed cast and courtyard, touch, switching, expressions, outfits and the 
   for(let i=0;i<22;i++)tick()
   assert.equal(game.area,'凌霄宝殿')
   assert.ok(!$('#hall').hidden)
-  assert.equal(game.pair.friend.body.position.y,2.4)
+  assert.equal(game.pair.friend.body.position.y,12)
+  assert.ok(Math.abs(game.pair.hero.body.position.x-game.pair.friend.body.position.x)>1.24)
   click('#silks');click('#swatches button:nth-child(3)')
   assert.equal(saved.get('silk1'),2)
   click('#mood');click('#express button:nth-child(7)')
@@ -190,4 +193,71 @@ test('packed cast and courtyard, touch, switching, expressions, outfits and the 
   assert.ok(ui.axes()[1]>1)
   window.dispatchEvent(new window.Event('blur'))
   assert.deepEqual(ui.axes(),[0,0])
+})
+
+test('the first playable frame has both new rigs, correct hands and complete poses without a model swap',async t=>{
+  const {window}=new JSDOM(read('index.html'),{url:'https://example.org/v7/',pretendToBeVisual:true})
+  const {document}=window
+  Object.assign(globalThis,{window,document,innerWidth:1280,innerHeight:720})
+  t.after(()=>window.close())
+  const game=experience({shadowMap:{}},await assets(),false)
+  game.resize(1280,720)
+  const ui=interfaceFor(game,family(window.localStorage),{get:(key,defaultValue)=>defaultValue,set(){}})
+  game.tick(1/120)
+  assert.ok(!game.opening&&document.querySelector('#hud').classList.contains('welcome'))
+  const actors=game.pair.actors.map(o=>o.body)
+  for(const actor of game.pair.actors){
+    const action=actor.player.actions.Welcome
+    assert.equal(action.getEffectiveWeight(),1)
+    assert.ok(action.isRunning())
+    assert.ok(actor.body.getObjectByName('HandR')&&actor.body.getObjectByName('HandL'))
+  }
+  for(const name of ['丹凤羽扇','青玉狮钮玺'])assert.ok(game.scene.getObjectByName(name).visible)
+  const canvas=document.querySelector('#world')
+  canvas.setPointerCapture=()=>{}
+  for(const [i,x] of [310,1030].entries()){
+    canvas.onpointerdown({button:0,pointerId:2,clientX:x,clientY:220})
+    canvas.onpointerup({pointerId:2,clientX:x,clientY:220})
+    for(let j=0;j<36;j++)game.tick(1/30)
+    ui.refresh()
+    assert.ok(game.closeup&&!document.querySelector('#compose').hidden)
+    assert.ok(Math.abs(game.camera.position.x-(i?.718:-.632))<.04)
+    assert.equal(game.pair.active,0)
+    document.querySelector('#compose').click()
+    assert.ok(!game.closeup)
+    for(let j=0;j<36;j++)game.tick(1/30)
+  }
+  for(const [width,height] of [[1280,720],[1024,768],[768,1024]]){
+    game.resize(width,height)
+    for(let j=0;j<36;j++)game.tick(1/30)
+    game.camera.updateMatrixWorld()
+    for(const body of actors){
+      for(const height of [.06,1.53]){
+        const screen=body.position.clone().add(new T.Vector3(0,height,0)).project(game.camera)
+        assert.ok(Math.abs(screen.x)<.9&&Math.abs(screen.y)<1)
+      }
+    }
+  }
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{code:'KeyW'}))
+  for(let j=0;j<27;j++)game.tick(1/30,...ui.axes())
+  assert.ok(!document.querySelector('#hud').classList.contains('welcome'))
+  game.pair.actors.forEach(({body,player},i)=>{
+    assert.equal(body,actors[i])
+    assert.ok(player.actions.Welcome.getEffectiveWeight()<.001)
+  })
+  assert.equal(game.scene.getObjectByName('丹凤羽扇').visible,false)
+})
+
+test('the longer approach keeps the camera clear of the gate and the new stair lanterns',()=>{
+  assert.ok(!canWalk(3.1,-4.1))
+  assert.ok(canWalk(-2.45,-4.1))
+  assert.ok(!canWalk(1.93,12.47))
+  assert.ok(canWalk(1.12,12.47))
+  assert.ok(boom({x:0,y:1.38,z:9.23},{x:0,y:.78,z:.625},4.5)<2.3)
+  assert.ok(boom({x:0,y:1.38,z:9.23},{x:0,y:.17,z:.985},4.5)>4)
+  const point={x:0,y:0,z:0}
+  for(let i=0;i<60;i++){
+    step(point,0,-.4)
+    assert.ok(Math.abs(point.y-(i+1)*.16)<.12)
+  }
 })

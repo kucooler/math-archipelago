@@ -4,7 +4,7 @@ Coordinates are metres in Blender space, with the player facing -Y.
 from atelier import *
 from portrait import character_materials,interpolate
 from stride import smooth
-import numpy as np
+from math import atan2
 
 FABRICS=('blue','violet','plum','brocade','satin','jacquard')
 
@@ -13,46 +13,70 @@ def royal_materials(girl):
     palette.update(hair='161222',lock='201C2A',glaze='292235',gold='EDAA39',lightgold='FFE69E',
         skin='FFC09B' if girl else 'FFB58A',blue='263BA4',navy='101747',violet='AD71CD',plum='773780',
         brocade='3148A7',jacquard='DCA2E9',satin='EE7296',orange='FF7012',sun='FFC251',teal='006579',
-        jade='16DFBE',gossamer='F8D8FF',leather='352331',pants='453043',pearl='FFEDE3')
+        jade='16DFBE',gossamer='FFCCED',leather='352331',pants='453043',pearl='FFEDE3')
     thin=mat('gossamer')
     bs=thin.node_tree.nodes['Principled BSDF']
-    bs.inputs['Alpha'].default_value=.46
+    bs.inputs['Alpha'].default_value=.58
     bs.inputs['Roughness'].default_value=.37
     thin.surface_render_method='BLENDED'
     mat('jade').node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=.16
-    # A repeating silk damask. Two interlaced scales, a rosette and silk twill.
-    n=256
-    v,u=np.mgrid[0:n,0:n]/n
-    a,b=(u+v)*TAU,(v-u)*TAU
-    x,y=(u*2)%1-.5,(v*2)%1-.5
-    d=np.sqrt(x*x+y*y)
-    petal=np.cos(6*np.arctan2(y,x))
-    motif=np.exp(-((d-.21-.112*petal)/.024)**2)
-    lattice=np.exp(-((np.sin(a)*np.sin(b))/.07)**2)
-    twill=np.cos(TAU*54*(u-v))
-    intensity=.886+.053*twill+.095*np.cos(3*a)*np.cos(3*b)+.15*motif+.145*lattice
+    # One four-panel thread atlas shared by the embroidered surfaces.
+    silk=bpy.data.images.load(str(Path(__file__).parent/'embroidery.png'))
+    silk.pack()
     for name in (('violet','jacquard','satin') if girl else ('blue','brocade')):
-        img=bpy.data.images.new(name.title()+' • double weave',width=n,height=n,alpha=False)
-        base=np.array([int(palette[name][i:i+2],16)/255 for i in (0,2,4)])
-        rgba=np.ones((n,n,4),dtype=np.float32)
-        rgba[:,:,:3]=np.clip(base*intensity[:,:,None]+(.143*motif+.055*lattice)[:,:,None],0,1)
-        img.pixels.foreach_set(rgba.ravel())
-        img.pack()
         tree=mat(name).node_tree
         node=tree.nodes.new('ShaderNodeTexImage')
-        node.image=img;node.location=(-420,160)
+        node.image=silk
+        node.location=(-420,160)
         bs=tree.nodes['Principled BSDF']
         tree.links.new(node.outputs['Color'],bs.inputs['Base Color'])
-        bs.inputs['Roughness'].default_value=.48
-        bs.inputs['Sheen Weight'].default_value=.09
+        bs.inputs['Roughness'].default_value=.47
+        bs.inputs['Sheen Weight'].default_value=.08
 
-def weave_uvs(obj):
-    m=obj.data
-    if not any(mat.name.lower() in FABRICS for mat in m.materials):return
-    uv=m.uv_layers.new(name='Warp and weft')
-    for l in m.loops:
-        x,y,z=m.vertices[l.vertex_index].co
-        uv.data[l.index].uv=((x+.71*y)*5.3,z*5.3)
+def weave_uvs(obj,girl,hip,shoulder):
+    mesh=obj.data
+    if not any(mat.name.lower() in FABRICS for mat in mesh.materials):return
+    uv=mesh.uv_layers.new(name='Silk panels')
+    def sat(x): return min(.998,max(.002,x))
+    for face in mesh.polygons:
+        part=mesh.materials[face.material_index].name.lower()
+        if part not in FABRICS:continue
+        for j in face.loop_indices:
+            vertex=mesh.vertices[mesh.loops[j].vertex_index]
+            x,y,z=vertex.co
+            row=0
+            u=.5+x+.6*y
+            v=.29+.36*cos(z*14)
+            if obj.name.startswith('Goldwork'):
+                a=atan2(x,-y)
+                t=(z-hip-.065)/((.681 if part=='satin' else .613) if girl else .307)
+                u=.5+.5*sin(a*2.2)
+                v=1+t
+                if part=='violet' and -.001<=a<2.55:
+                    row=1
+                    u=(a-.33*(-t))/1.84
+                    v=1+t
+                elif part=='violet' and a<=-2.55:
+                    row=1;u=(a+3.14)/1.87+.5
+                elif part=='violet' and a>=2.55:
+                    row=1;u=(a-3.14)/1.87+.5
+            elif obj.name.startswith('Belt'):
+                if not girl:
+                    row=1
+                    u=.5+x/.255
+                    v=(z-hip-.084)/.243
+                    if abs(x)>.124:
+                        row=0;v=.58+z*.23
+                else:
+                    u=.5+x/.332;v=(z-hip)/.33
+            elif obj.name.startswith('Sleeve'):
+                v=(z-shoulder+.158)/.17
+                u=.5+y/.204
+                if -0.01<v<.13:v=.13+v*.41
+            elif obj.name.startswith(('Silk','Ribbon')):
+                u=vertex.index//7/24
+                v=.18*(vertex.index%7)/6
+            uv.data[j].uv=(.5*girl+.5*sat(u),.5*row+.5*sat(v))
 
 def jewel(b,p,r,color='jade'):
     with b.at(p):
@@ -123,38 +147,11 @@ def crown(b,finish,girl,z0):
             b.ball((0,-.196,.036),(.004,.004,.009),'rose',9)
     finish('凤冠 • Phoenix' if girl else '龙冠 • Coiled jade','Head')
 
-def dragon(b,p,back=False):
-    # Raised couched threads trace an S-shaped dragon, whiskers and antlers.
-    with b.at(p,(0,0,pi if back else 0)):
-        def cord(points,r,c='gold',offset=.0):
-            b.curve([(x,.0+2.3*x*x+offset,z) for x,z in points],r,c,7,3)
-        body=[(.039,-.066),(.071,-.029),(.039,-.026),(-.021,-.049),(-.066,-.024),(-.057,.019),(-.011,.026),(.011,.051)]
-        cord(body,[.001,.005,.009,.013,.015,.014,.012,.01])
-        cord(body,[.001,.001,.002,.002,.003,.002,.002,.001],'lightgold',-.013)
-        # Scalloped scales laid across the body, with swept spines.
-        for j in range(25):
-            t=1.08+j*.238
-            points=[V(a) for a in body]
-            x,z=interpolate(points,t)
-            dx,dz=(interpolate(points,t+.01)-interpolate(points,t-.01)).normalized()
-            r=.006+.006*sin((t-1)*.49)
-            cord([(x-dz*r,z+dx*r),(x+dx*.004,z+dz*.004),(x+dz*r,z-dx*r)],.0012,'lightgold',-.0115)
-        for j in range(2,7):
-            x,z=body[j]
-            for k in (-1,1):
-                cord([(x,z),(x-.013,z+k*.015),(x-.026,z+k*.016)],[.004,.003,.0002])
-        for side in (-1,1):
-            cord([(.011,.049),(-.011,.068+side*.005),(-.039,.074+side*.01),(-.052,.086+side*.012)],[.008,.004,.002,.0001])
-            cord([(.046,.046),(.058,.047+side*.013),(.087,.055+side*.019)],[.002,.0014,.0004])
-        cord([(.0,.053),(.02,.055),(.046,.044),(.064,.051)],[.005,.016,.009,.006])
-        b.ball((.025,-.016,.058),.0041,'navy',7)
-        b.ball((.071,.005,.023),.009,'jade',9)
-
 def tailoring(b,finish,girl,hip,shoulder,z0):
     shade='jacquard' if girl else 'blue'
     accent='satin' if girl else 'navy'
     gem='rose' if girl else 'jade'
-    b.lathe((0,0,0),[(shoulder-.02,.064),(shoulder+.019,.055),(z0-.104,.059)],'skin')
+    b.lathe((0,0,0),[(shoulder-.02,.065),(shoulder+.019,.054),(shoulder+.066,.048),(z0-.102,.06)],'skin')
     b.lathe((0,0,0),[(hip-.06,.137,.088),(hip+.02,.127,.078),(hip+.12,.119,.086),
         (shoulder-.135,.131,.092),(shoulder-.072,.15,.094),(shoulder-.032,.159,.085),
         (shoulder-.007,.131,.074),(shoulder+.012,.088,.068),(shoulder+.041,.059,.064)],shade,36)
@@ -170,9 +167,7 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
         for direction in (-1,1):
             b.curve([(x,y-.011,z+.012*direction) for x,y,z in path],
                     .003 if direction>0 else .002,'white' if direction>0 else 'gold',6)
-    if not girl:
-        for back in (False,True):dragon(b,(0,.102 if back else -.102,shoulder-.148),back)
-    else:
+    if girl:
         # Paired feather fans flank a phoenix on the back yoke.
         with b.at((0,.107,shoulder-.142),(0,0,pi)):
             for sign in (-1,1):
@@ -216,19 +211,22 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
     # The girl's pink underskirt runs from the belt down to the ankles.
     for lining in ([True,False] if girl else [False]):
         rows=[]
-        length=(.622 if lining else .526) if girl else .307
+        length=(.681 if lining else .613) if girl else .324
         for j in range(19):
             t=1-j/18
             row=[]
-            gap=(.0 if lining else (.02+.46*t if girl else .13*t))
-            for k in range(57):
-                a=gap+(TAU-2*gap)*k/56
-                flare=.083*t+.113*t*t if girl else .073*t+.062*t*t
-                fold=t*(.014*cos(12*a+t)+.007*sin(7*a+t*.8))
+            gap=(.0 if lining else (.005+.285*t if girl else .163*t))
+            for k in range(113):
+                a=gap+(TAU-2*gap)*k/112
+                flare=.094*t+.148*t*t if girl else .069*t+.085*t*t
+                fold=t*(.019*cos(12*a+t)+.011*sin(7*a+t*.8)+.008*cos(19*a+2*t))
                 r=.142+flare+fold-.012*lining
                 d=.103+flare+fold-.012*lining
-                row.append((r*sin(a),-d*cos(a)+.023*t*t,
-                    waist-.01-t*length+.025*t*t*(cos(a)+.46*sin(5*a))))
+                lift=t**2.35*max(0,sin(a-.49) if girl else -sin(a+.41))**2
+                sweep=lift*((.236 if not lining else .158) if girl else -.127)
+                row.append((r*sin(a)+sweep,-d*cos(a)+.023*t*t+.124*lift,
+                    waist-.01-t*length+.025*t*t*(cos(a)+.46*sin(5*a))+
+                    (.18 if girl else .08)*lift*(.66+.26*sin(7*a)+.14*cos(16*a))))
             rows.append(row)
         b.grid(rows,'satin' if lining else ('violet' if girl else 'brocade'),closed=False,cap=False)
         for j in (0,1):
@@ -236,17 +234,8 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
         for edge in (0,-1):
             b.tube([r[edge] for r in rows],.004,'gold',6)
         for j in range(28):
-            a=V(rows[1][j*2]);m=V(rows[2][j*2+1]);d=V(rows[1][j*2+2])
+            a=V(rows[1][j*4]);m=V(rows[2][j*4+2]);d=V(rows[1][j*4+4])
             b.curve([a,m,d],[.002,.005,.002],'lightgold' if j%2==0 else 'gold',5,3)
-        if girl and not lining:
-            for j in (4,10,20,34,45,52):
-                a=(j+.5)*TAU/56
-                with b.at(rows[6][j],(.0,.07,a)):
-                    for k in range(5):
-                        plume(b,[(0,-.003,.063),((k-2)*.019,-.019,.012),
-                                 ((k-2)*.016,-.024,-.037),((k-2)*.034,-.035,-.116-.026*sin(k))],
-                              .006,'gold' if k!=2 else 'shell')
-                    bloom(b,(0,-.016,.062),.024)
     finish('Goldwork • embroidered silk train','Hips')
 
 
@@ -280,7 +269,7 @@ def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
                 p1=p+(x*cos(a)+y*sin(a))*r*(1+fold*(cos(6*a+2*t)+.4*sin(3*a-t)))
                 # Broad water sleeves fall past the arm along the trailing side.
                 if open and girl:
-                    p1+=V((s*.012,.078,-.108))*smooth((t-.68)/1.22)*(.5+.5*sin(a))**2
+                    p1+=V((s*.02,.187,-.232))*smooth((t-.68)/1.22)*(.5+.5*sin(a))**2
                 row.append(p1)
             rows.append(row)
         b.grid(rows,color,cap=not open)
@@ -297,8 +286,17 @@ def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
         b.ball(V(sh).lerp(V(el),.58)+V((.08*sin(a),.08*cos(a),.024*s*sin(a))),.007,'gold',7)
     if girl:
         sleeve([(.68,.05),(1,.051),(1.2,.058),(1.46,.061),(1.67,.061),(1.81,.049),(1.95,.038)],'white',fold=.06)
-        rows=sleeve([(.71,.071),(1,.072),(1.23,.082),(1.5,.093),(1.72,.106),(1.91,.115)],
+        rows=sleeve([(.71,.071),(1,.072),(1.23,.087),(1.5,.116),(1.72,.132),(1.91,.142)],
                     'gossamer',32,.09,True)
+        # Thread a scallop and pearls into the sheer outer sleeve.
+        for i in range(0,32,2):
+            a=V(rows[-1][i])
+            m=a.lerp(V(rows[-2][(i+1)%32]),.59)
+            d=V(rows[-1][(i+2)%32])
+            b.curve([a,m,d],[.001,.0023,.001],'lightgold',6)
+            b.ball(m,.005,'pearl' if i%4 else 'rose',7,4)
+        for j in range(0,32,4):
+            b.tube([row[j] for row in rows],.00165,'FFCCDF',5)
         b.tube(rows[-1],.0037,'gold',6,True)
         b.tube(rows[-2],.0027,'lightgold',5,True)
     else:
@@ -337,12 +335,21 @@ def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
 
 def trousers(b,finish,girl,s,end,x,hip,knee):
     shade='pearl' if girl else 'leather'
+    start=len(b.v)
     b.lathe((x,0,0),[(.11,.033,.04),(.21,.046,.05,0,-.008),(.219,.056,.057,0,-.015),
         (.221,.069,.07,0,-.013),(.243,.072,.078,0,-.012),(.257,.067,.072,0,-.01),
         (.274,.066,.073,0,-.01),(knee-.02,.063,.067,0,-.019),(knee,.063,.067,0,-.021),
         (knee+.024,.059,.061,0,-.019),(knee+.083,.056,.058,0,-.014),
         (hip-.061,.048,.058,-.004*s,-.006),(hip-.008,.043,.059,-.017*s,0),
         (hip+.031,.038,.046,-.022*s,.004)],'jacquard' if girl else 'pants',24)
+    if not girl:
+        # Compressed folds at the boot top, fuller fabric over the knee.
+        for j in range(start,len(b.v)):
+            v=V(b.v[j])
+            a=atan2(v.y+.014,v.x-x)
+            d=smooth((v.z-.212)/.046)*(1-smooth((v.z-.36)/.167))
+            w=d*(.012+.005*sin(a*7+v.z*47)+.0055*sin(a*3-v.z*63))
+            b.v[j]=v+V((w*cos(a),w*sin(a),.012*d*sin(3*a+v.z*19)))
     finish('Leg'+end,'Thigh'+end)
     b.lathe((x,0,0),[(.044,.047,.05),(.061,.054,.06),(.081,.058,.063),(.099,.057,.061,0,-.005),
             (.114,.054,.059,0,-.006),(.145,.057,.061,0,-.007),(.2,.063,.069,0,-.011),
@@ -359,6 +366,10 @@ def trousers(b,finish,girl,s,end,x,hip,knee):
                  (.089,.061,.103,0,-.037),(.102,.056,.08,0,-.024),(.119,.052,.062,0,-.009)],shade,26)
     for q in (-1,1):
         b.curve([(x+q*.069,-.041,.049),(x+q*.046,-.114,.078),(x,-.141,.085)],.0022,'gold',6)
+    if not girl:
+        for i in range(3):
+            y=-.102+.014*i
+            b.curve([(x+u*.052,y+.012*u*u,.095+.007*i-.016*u*u) for u in (-1,-.5,0,.5,1)],.0032,'DB9139',7)
     if girl:bloom(b,(x,-.137,.083),.022)
     else:b.star((x,-.146,.078),.016,'gold')
     finish('Walking shoe'+end,'Foot'+end)
@@ -366,6 +377,7 @@ def trousers(b,finish,girl,s,end,x,hip,knee):
 def streamers(b,finish,girl,hip,shoulder,z0,bones):
     for s,end in [(-1,'.R'),(1,'.L')]:
         for kind in ('Silk','Ribbon','Pendant','Tassel','Temple'):
+            if not girl and kind=='Temple':continue
             parent='Hips'
             w=hip+.073
             if kind in ('Silk','Ribbon'):
@@ -374,11 +386,17 @@ def streamers(b,finish,girl,hip,shoulder,z0,bones):
                 if upper:
                     start=shoulder-.04 if girl else w
                     path=[(.101,.083,start),(.127,.25,start-.029),(.364,.381,start-.176),
-                        (.46,.394,start-.208),(.54,.426,start-.169),(.581,.439,start-.179)]
+                        (.569,.396,start-.099),(.698,.4,start-.171),(.825,.41,start-.148)]
                     if girl:parent='Spine'
                 else:
                     path=[(.101,.092,w),(.121,.256,w-.06),(.281,.382,w-.18),
-                        (.421,.422,w-.261),(.515,.487,w-.324),(.564,.532,w-.376)]
+                        (.485,.375,w-.25),(.677,.41,w-.278),(.773,.432,w-.401)]
+                if not girl and s>0:
+                    path=[(x*.65,y+.32*i/5,z-.183*i/5) for i,(x,y,z) in enumerate(path)]
+                if not girl and s<0:
+                    path=[(x*1.18,y-.26*i/5,z-.17*(i/5)**2) for i,(x,y,z) in enumerate(path)]
+                if girl and s>0:
+                    path=[(x*1.27,y-.112*i/5,z+(.044 if upper else .145)*sin(i*2.26)) for i,(x,y,z) in enumerate(path)]
                 rows=[]
                 for i in range(25):
                     t=i/24
@@ -386,10 +404,10 @@ def streamers(b,finish,girl,hip,shoulder,z0,bones):
                     row=[]
                     for j in range(7):
                         u=j/3-1
-                        side=(.043 if upper else .052)*(.47+.65*t)*u
-                        twist=cos(7*t+.5*s)*.8
+                        side=(.056 if upper else .066)*(.47+.65*t)*u
+                        twist=cos(9*t+.65*s)*.8
                         row.append((s*(x+side*(.73-.58*t+.26*sin(7*t))),y+side*twist+.008*u*u,
-                            z+side*(.4+t*.58)+.033*t**9*(1-abs(u))))
+                            z+side*(.44+t*.72)+.036*t**9*(1-abs(u))))
                     rows.append(row)
                 for i in range(3):
                     label=kind+str(i)+end
@@ -398,15 +416,19 @@ def streamers(b,finish,girl,hip,shoulder,z0,bones):
                 b.grid(rows,'satin' if girl else ('orange' if upper else 'FF8217'),closed=False,cap=False)
                 for k in (0,-1):
                     b.tube([r[k] for r in rows],.0019,'lightgold',5)
+                for k in range(12,23,2):
+                    for j in (1,5):
+                        path=[rows[k-1][j],rows[k][3],rows[k+1][j]]
+                        b.curve(path,[.0007,.0024,.0007],'lightgold',5)
                 for i in (18,21):
                     b.star(rows[i][3],.017,'lightgold',phase=.25)
                 finish(kind+' • woven hemlines'+end,kind+'0'+end)
                 continue
             if kind=='Temple':
                 parent='Head'
-                x=(.234 if girl else .201)*s*(.82 if girl else .907)
-                y=-.062 if girl else -.081
-                h=z0+.122 if girl else z0+.042
+                x=.234*s*.82*.801
+                y=-.05
+                h=z0+.096
                 length=.239 if girl else .103
             else:
                 x=s*(.066 if kind=='Tassel' else .12)

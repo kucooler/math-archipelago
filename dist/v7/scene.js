@@ -1,17 +1,19 @@
+import {stonework} from './nephrite.js'
 import {lanterns} from "./aura.js"
-import {blossom} from "./blossoms.js"
+import {blossom,peachFrame} from "./blossoms.js"
 import * as T from '../three.min.js'
 import {heaven,sunrise} from './heaven.js'
+import {hallOffset,hallRise,gateWidth,gateHeight} from './path.js'
 import {spirits} from './spirits.js'
 
 function illumination(scene,renderer,reduced){
-  scene.fog=new T.Fog(0xffe7d6,11,78)
+  scene.fog=new T.Fog(0xffecd2,16,131)
   scene.add(new T.HemisphereLight(0xfff5ed,0xc5cdf3,1.58))
   const sun=new T.DirectionalLight(0xffdcaa,2.9)
   const fill=new T.DirectionalLight(0xfff1e6,1.45)
   fill.position.set(3,3,5)
   const glow=new T.PointLight(0xffcd87,25,12,2)
-  glow.position.set(0,6.35,-12.86)
+  glow.position.set(0,6.35+hallRise,-12.86-hallOffset)
   scene.add(sun,sun.target,fill,glow)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=reduced?T.PCFShadowMap:T.PCFSoftShadowMap
@@ -23,7 +25,7 @@ function illumination(scene,renderer,reduced){
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.016
   const offset=sunrise.clone().setY(.71).normalize().multiplyScalar(41)
   return target=>{
-    sun.target.position.set(Math.round(target.x),0,Math.round(target.z))
+    sun.target.position.set(Math.round(target.x),Math.round(target.y),Math.round(target.z))
     sun.position.copy(sun.target.position).add(offset)
   }
 }
@@ -90,31 +92,38 @@ function petals(scene,reduced){
 export function garden(renderer,assets,reduced=false){
   const scene=new T.Scene()
   const light=illumination(scene,renderer,reduced)
+  const stone=stonework(scene,reduced)
   const sky=heaven(scene,assets.cloud,reduced)
   blossom(scene,reduced)
+  const boughs=peachFrame(scene)
   lanterns(scene)
-  for(const name of ['Yaochi','Nantian','Lingxiao']){
+  for(const name of ['Yaochi','Nantian','Lingxiao','Tiantai']){
     const model=assets[name].scene
+    // The gate stands on its own footings, with open sightlines up to
+    // the imperial hall. Transform its parts together about their centre.
+    for(const part of model.children)if(part.name.startsWith('Gate_')){
+      part.scale.set(gateWidth,gateHeight,.82)
+      part.position.z=11*(1-.82)
+    }
+    if(name==='Lingxiao')model.position.set(0,hallRise,-hallOffset)
+    if(name==='Tiantai')model.position.set(0,4.38,-12)
     model.traverse(o=>{
       if(!o.isMesh)return
-      o.castShadow=o.receiveShadow=true
+      o.castShadow=name!=='Tiantai'
+      o.receiveShadow=name!=='Tiantai'
       const m=o.material
-      m.onBeforeCompile=shader=>{
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-          float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-          outgoingLight+=edge*vec3(.075,.059,.028);
-          outgoingLight*=1./(1.+max(outgoingLight-.55,0.)*.62);
-          #include <opaque_fragment>
-        `)
-      }
+      stone.finish(m,name==='Nantian')
       if(m.name==='Filigree'){m.metalness=.3;m.roughness=.34}
       if(m.name==='Crystal'){m.emissive.set(0xffbe46);m.emissiveIntensity=.44}
     })
+    model.userData.skipReflection=name!=='Nantian'
     scene.add(model)
   }
   const ripple=water(scene,assets.Yaochi.scene),drift=petals(scene,reduced)
   const animals=spirits(scene,reduced)
-  function update(t,dt,target){
+  function update(t,dt,target,greeting){
+    boughs(t,greeting)
+    stone.tick(t)
     light(target)
     sky(t);ripple(t);drift(t);animals.update(t,dt)
   }

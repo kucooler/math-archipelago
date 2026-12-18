@@ -1,3 +1,4 @@
+import {imageHeader} from './image-header.js'
 import {occlusion} from './bake-ao.js'
 // Convert the Blender GLBs in place. Keep the editable .blend files unchanged.
 // Preserve animation channels, morph targets and named fabric swatches. Merge
@@ -11,15 +12,9 @@ const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'
 await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready,MeshoptSimplifier.ready])
 const dir=process.env.ASSET_DIR||'dist/models'
 const select=process.argv.slice(2)
-const royal=['Prince','Princess'],palace=['Lingxiao','Nantian','Yaochi']
-// Node has no image decoder. Validate embedded PNG dimensions here and leave
-// full texture decoding to the rendering test.
+const royal=['Prince','Princess'],palace=['Lingxiao','Nantian','Yaochi','Tiantai']
 globalThis.self??=globalThis
-globalThis.createImageBitmap??=async blob=>{
-  const data=new DataView(await blob.arrayBuffer())
-  if(data.getUint32(0)!==0x89504e47)throw Error('Expected an embedded PNG')
-  return {width:data.getUint32(16),height:data.getUint32(20)}
-}
+globalThis.createImageBitmap??=imageHeader
 for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
   if(!['Yize','Maiqi','Archipelago',...royal,...palace].includes(name))throw Error('Unknown project: '+name)
   const path=(!process.env.ASSET_DIR&&(palace.includes(name)||royal.includes(name))?'dist/v7':dir)+'/'+name+'.glb'
@@ -59,10 +54,10 @@ async function pack(doc,name,path,sourceSize){
         if(!royal.includes(name))continue
         if(!mat.getBaseColorTexture())prim.setAttribute('TEXCOORD_0',null)
       }
-      const type=royal.includes(name)&&(mat.getBaseColorTexture()||/^(Hair|Hair Ink|Lock|Skin|Glaze|Jade)$/.test(key))?key:actor&&['Blue','Plum','Violet'].includes(key)?key:
+      const type=name==='Tiantai'&&/^(Cascade|Spray|Gleam)$/.test(key)?'River':royal.includes(name)&&(mat.getBaseColorTexture()||/^(Hair|Hair Ink|Lock|Skin|Glaze|Jade)$/.test(key))?key:actor&&['Blue','Plum','Violet'].includes(key)?key:
         mat.getMetallicFactor()>.4?'Filigree':mat.getEmissiveFactor().some(c=>c>.01)?'Crystal':'Pigment'
       const rigid=palace.includes(name)&&!/^Koi/.test(node.getName())
-      const id=JSON.stringify([rigid?node.getWorldMatrix():actor?node.getMatrix():node.getName(),root.listSkins().indexOf(node.getSkin()),type,prim.listSemantics().sort()])
+      const id=JSON.stringify([node.getName().startsWith('Gate_'),rigid?node.getWorldMatrix():actor?node.getMatrix():node.getName(),root.listSkins().indexOf(node.getSkin()),type,prim.listSemantics().sort()])
       if(!batches.has(id))batches.set(id,{mesh,node,type,parts:[]})
       batches.get(id).parts.push(prim)
       old.push([mesh,prim])
@@ -115,6 +110,18 @@ async function pack(doc,name,path,sourceSize){
   if(staticBatches.length)occlusion(staticBatches)
   for(const [mesh,p] of old){mesh.removePrimitive(p);p.dispose()}
   for(const m of root.listMeshes())if(!m.listPrimitives().length)m.dispose()
+  if(royal.includes(name)){
+    const rigid=[]
+    for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives()){
+      const dye=p.getAttribute('COLOR_0')
+      if(!dye)continue
+      const label=p.getMaterial().getName()
+      const amount=label==='Iris Enamel'?.23:label==='Expression'?.29:label==='Hair Ink'?.81:label==='Apricot'?.85:.69
+      rigid.push({p:p.getAttribute('POSITION').getArray(),n:p.getAttribute('NORMAL').getArray(),index:p.getIndices().getArray(),
+        rgba:dye.getArray(),channels:dye.getElementSize(),amount})
+    }
+    occlusion(rigid,true)
+  }
   if(actor){
     // Blender's sampled NLA export repeats constant bone scale and translation
     // channels in every action. Keep the transforms on the bind nodes when all

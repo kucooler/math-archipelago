@@ -2,14 +2,15 @@
 Set NANTIAN_PREVIEW to a directory for PNG previews. For the text, install
 Noto Serif CJK Bold or pass NANTIAN_FONT=/path/to/Chinese/font.ttc.
 
-All engineering surfaces are in metres. This file authors only V7 geometry.
+All engineering surfaces are in metres. The V8 gateway meshes use a distinct Gate_ prefix so
+their original world coordinates can be moved as one in Three.js.
 Blender XY translates to Three.js X,-Z. North is +Y here. The platform is
 centred at Y=-30, the guardian gate at -11, the terrace and deck top at 0.
 """
 import os
 import sys
 from pathlib import Path
-from math import atan2, acos, hypot
+from math import atan2, acos, hypot, tan
 from random import Random
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from atelier import *
@@ -23,15 +24,18 @@ palette.update({
     'deep':'20334A','turquoise':'26AA92','darkwood':'531F2C','greyjade':'95BFC4',
     'tael':'BE803C','pearl':'FFF6DE','blanc':'F4EBD7','vein':'E5DCC9',
     'ivory':'D7C9B9','seafoam':'CEE4D8','platinum':'E3E7DB','dawn':'FFF4DD',
-    'bone':'E5CBAC','silk':'FFBD70','aqua':'64DFD6','cerulean':'067278',
+    'bone':'E5CBAC','aqua':'64DFD6','cerulean':'067278',
     'marine':'285566','sienna':'AE5030','bronze':'977145',
-    'marble':'C1D5C9','slate':'88979F','smoke':'A7B9C0',
+    'marble':'D7DBD5','slate':'88979F','smoke':'A7B9C0',
+    'frost':'F1EDE8','alabaster':'EDE9E5','chalk':'E8E6E6','snow':'F5F1EB',
+    'carving':'DFE5DE','shade':'B7C8C6','shadow':'93A9A8','inset':'C7D4CE',
+    'parchment':'FFF2B8','silk':'FFC760',
 })
 for color in ('jade','turquoise','jadedark','cinnabar','lacquer','oxblood'):
     mat(color).node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.31
-for color in ('blanc','platinum','seafoam','pearl'):
+for color in ('blanc','frost','alabaster','chalk','snow','carving'):
     mat(color).node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.36
-for color, strength in [('redglow',.52),('silk',1.65),('aqua',.4)]:
+for color, strength in [('redglow',.52),('silk',1.9),('parchment',1.3),('aqua',.4)]:
     bs=mat(color).node_tree.nodes.get('Principled BSDF')
     bs.inputs['Emission Color'].default_value=linear(color)
     bs.inputs['Emission Strength'].default_value=strength
@@ -40,6 +44,8 @@ triangles = 0
 
 def finish(label):
     global triangles
+    if b.col.name.startswith('02'):
+        label='Gate_'+label
     n=sum(len(f)-2 for f in b.f)
     print('TRIANGLES', label, n, flush=True)
     triangles+=n
@@ -75,34 +81,84 @@ def ring(r, w, z, c, n=72):
 def disc(r,z,c,n=48):
     flat([circle(r,j*TAU/n) for j in range(n)],z,c)
 
-def engraving(radius, z, count=8):
-    """A nested jade lotus with blank areas left for the players' feet."""
-    with b.at((0,0,z),scale=radius):
-        disc(1,0,'jadedark',64)
-        disc(.965,.0013,'celadon',64)
-        disc(.92,.0026,'blanc',64)
-        disc(.565,.0039,'seafoam')
-        for r,w in ((.976,.016),(.88,.012),(.565,.023),(.268,.012)):
-            ring(r,w,.005,'gold')
-        for i in range(count*2):
-            phi=i*TAU/(count*2)
-            with b.at(rot=(0,0,phi)):
-                if i%2==0:
-                    outline=[(.22,0),(.45,-.13),(.65,-.08),(.845,0),(.65,.08),(.45,.13)]
-                    flat(outline,.006,'gold')
-                    flat([(.265,0),(.45,-.11),(.66,-.06),(.8,0),(.66,.06),(.45,.11)],.007,'jade')
-                    flat([(.292,0),(.45,-.07),(.69,0),(.45,.07)],.008,'celadon')
-                    flat([(.362,0),(.44,-.033),(.563,0),(.44,.033)],.009,'pearl')
-                else:
-                    flat([(.265,0),(.445,-.063),(.716,0),(.445,.063)],.006,'gold')
-                    flat([(.345,0),(.46,-.033),(.643,0),(.46,.033)],.007,'blanc')
-                    flat([(.738,0),(.789,-.046),(.853,0),(.789,.046)],.007,'turquoise')
-        disc(.229,.006,'persian',32)
-        ring(.201,.02,.008,'gold',32)
-        for j in range(8):
-            with b.at(rot=(0,0,j*pi/4)):
-                flat([(.015,0),(.08,-.03),(.165,0),(.08,.03)],.01,'lightgold')
-        disc(.06,.012,'aqua',16)
+def cloud_ribbon(path, width, z=.004, detail=4):
+    """Raised gold strip with rounded, polished shoulders and a recessed edge."""
+    points=[V((x,y)) for x,y in path]
+    sections=[[],[],[],[]]
+    widths=[width]*len(points) if isinstance(width,(int,float)) else width
+    sequence=[]
+    for i in range(len(points)-1):
+        a,p,q,d=points[max(0,i-1)],points[i],points[i+1],points[min(i+2,len(points)-1)]
+        for j in range(detail):
+            t=j/detail
+            loc=(2*p+(q-a)*t+(2*a-5*p+4*q-d)*t*t+(-a+3*p-3*q+d)*t**3)*.5
+            sequence.append((loc,widths[i]*(1-t)+widths[i+1]*t))
+    sequence.append((points[-1],widths[-1]))
+    for i,(loc,width) in enumerate(sequence):
+        dx,dy=(sequence[min(i+1,len(sequence)-1)][0]-sequence[max(0,i-1)][0]).normalized()
+        for line,(k,h) in zip(sections,[(.585,-.0042),(.37,.001),(-.37,.001),(-.585,-.0042)]):
+            line.append((loc.x+k*width*dy,loc.y-k*width*dx,z+h))
+    for i,c in enumerate(('brass','gold','lightgold')):
+        b.grid(sections[i:i+2],c,False,False,False)
+
+def ruyi():
+    """A single asymmetrical ruyi and hand-drawn tendrils, designed for the low camera."""
+    with b.at((0,.739,0)):
+        ring(.628,.008,.003,'lightgold',128)
+        ring(.642,.011,.002,'gold',128)
+        cloud_ribbon([(-.197,.026),(-.276,.128),(-.269,.266),(-.165,.367),
+            (.017,.412),(.178,.346),(.222,.195),(.16,.079),(.022,.038),
+            (-.077,.084),(-.07,.179),(.007,.222),(.068,.182),(.038,.148),(.01,.159)],
+            [.01,.026,.039,.044,.036,.034,.043,.047,.032,.029,.025,.022,.018,.012,.002])
+        cloud_ribbon([(-.225,.069),(-.389,.057),(-.495,-.031),(-.49,-.146),
+            (-.441,-.198),(-.429,-.312),(-.342,-.393),(-.19,-.416),(-.068,-.366),
+            (-.021,-.253),(-.075,-.157),(-.189,-.127),(-.269,-.182),
+            (-.247,-.253),(-.187,-.245),(-.175,-.215)],
+            [.024,.027,.021,.022,.014,.026,.037,.042,.04,.028,.03,.022,.026,.02,.008,.001])
+        cloud_ribbon([(-.001,-.294),(.111,-.304),(.212,-.263),(.276,-.219),(.417,-.18),
+            (.499,-.059),(.471,.087),(.377,.155),(.213,.152)],
+            [.015,.02,.027,.022,.035,.047,.027,.018,.008])
+        cloud_ribbon([(.253,-.239),(.151,-.172),(.136,-.078),(.201,-.008),
+            (.309,-.001),(.337,-.068),(.298,-.102),(.269,-.072)],
+            [.008,.021,.027,.029,.022,.02,.014,.002])
+        cloud_ribbon([(-.445,-.217),(-.535,-.168),(-.578,.005),(-.541,.178),
+            (-.42,.334),(-.256,.441),(-.048,.507),(.094,.521),(.258,.458),
+            (.286,.375),(.406,.371),(.535,.25),(.571,.073),(.546,-.063)],
+            [.006,.019,.03,.043,.025,.016,.025,.03,.024,.011,.018,.022,.014,.002])
+        cloud_ribbon([(-.52,.239),(-.39,.299),(-.262,.23)],[.006,.013,.002])
+        cloud_ribbon([(-.056,-.396),(.068,-.469),(.258,-.422),(.426,-.303),
+            (.49,-.16),(.531,-.135)],[.005,.019,.026,.032,.016,.002])
+
+    # Sparse outer clouds leave room for contact shadows and reflections.
+    curl=[(-.09,-.58),(-.021,-.417),(.196,-.262),(.362,-.098),(.392,.093),
+          (.314,.22),(.133,.268),(-.023,.198),(-.063,.086),(-.011,.01),
+          (.084,-.012),(.154,.04),(.135,.106),(.074,.112),(.065,.073)]
+    for i in range(5):
+        with b.at((0,.716,0),(0,0,i*TAU/5+.122)):
+            with b.at((.04,1.454,.001)):
+                cloud_ribbon(curl,[.012,.016,.02,.024,.033,.029,.023,.027,.03,.024,.018,.024,.007,.011,.002])
+                cloud_ribbon([(-.058,-.494),(-.132,-.257),(-.272,-.181),(-.451,-.186),
+                    (-.553,-.297),(-.652,-.33),(-.756,-.242),(-.781,-.094),(-.701,.057),
+                    (-.505,.131),(-.353,.107),(-.283,.003),(-.318,-.084),(-.423,-.088),
+                    (-.446,-.034),(-.39,-.011)],
+                    [.003,.015,.021,.019,.016,.024,.033,.023,.028,.027,.021,.019,.017,.013,.01,.002])
+                cloud_ribbon([(.38,-.052),(.547,-.068),(.689,.002),(.725,.165),
+                    (.653,.275),(.516,.315),(.437,.268),(.448,.196),(.519,.202)],
+                    [.004,.018,.023,.031,.032,.018,.02,.016,.002])
+                cloud_ribbon([(-.756,-.246),(-.813,-.113),(-.799,.025),(-.687,.166),(-.459,.247),
+                    (-.336,.217),(-.247,.228),(-.141,.307),(.105,.358),(.258,.331),
+                    (.396,.347),(.575,.436),(.693,.403)],
+                    [.011,.017,.024,.029,.017,.009,.016,.023,.022,.015,.012,.021,.002])
+                cloud_ribbon([(.562,.434),(.766,.457),(.9,.364),(.948,.24),(.887,.155)],
+                    [.001,.011,.022,.011,.002])
+    with b.at((0,.644,0)):
+        for r,w,c in [(2.318,.009,'lightgold'),(2.343,.024,'gold'),(2.366,.008,'brass')]:
+            ring(r,w,.003,c,160)
+        for i in range(24):
+            with b.at(rot=(0,0,TAU*i/24)):
+                for sign in (-1,1):
+                    cloud_ribbon([(0,2.375),(.088*sign,2.429),(.156*sign,2.413),(.184*sign,2.362)],
+                                [.001,.012,.011,.001],.003,2)
 
 def waves(scale=1):
     """Pair of incised lucky clouds curling in on themselves."""
@@ -114,10 +170,10 @@ def waves(scale=1):
                          (.503,-.085),(.466,0),(.503,.071),(.585,.08),(.621,.035)]),
                [scale*(.025+.026*sin(pi*i/13)) for i in range(14)],.0018,'gold')
         ribbon(reflect([(.05,-.05),(.284,.025),(.385,.121),(.463,.143),(.374,-.023),
-                         (.28,-.066),(.16,-.056),(.039,-.092)]),.022*scale,.002,'turquoise')
-    flat([(0,.267*scale),(.103*scale,.13*scale),(0,.032*scale),(-.103*scale,.13*scale)],.0023,'jade')
+                         (.28,-.066),(.16,-.056),(.039,-.092)]),.022*scale,.002,'lightgold')
+    flat([(0,.267*scale),(.103*scale,.13*scale),(0,.032*scale),(-.103*scale,.13*scale)],.0023,'gold')
 
-def tile_ring(r1,r2,count,z,t=0,pattern=('platinum','blanc','pearl','blanc')):
+def tile_ring(r1,r2,count,z,t=0,pattern=('alabaster','frost','snow','chalk')):
     for i in range(count):
         a=(i+t)*TAU/count+.002/r1
         d=((i+1+t)*TAU/count-a-.002/r1)/4
@@ -152,34 +208,16 @@ def platform():
                 with b.at((5.081,0,-.585), (pi*.5,0,pi*.5)):
                     waves(.49)
         b.lathe((0,0,0),[(-.26,5.23),(-.17,5.3),(-.065,5.3),(-.012,5.27)],'blanc',96)
-        disc(5.27,-.009,'smoke',96)
-        tile_ring(3.64,5.27,28,-.002,.5)
-        tile_ring(2.78,3.63,24,-.002)
-        tile_ring(.1,2.77,16,-.002,.5)
-        ring(3.604,.042,.002,'gold',96)
-        ring(3.516,.041,.002,'celadon',96)
-        ring(2.864,.056,.002,'gold',80)
-        ring(4.645,.025,.002,'gold',96)
-        for j in range(24):
-            with b.at((0,0,.001),rot=(0,0,j*TAU/24)):
-                with b.at((0,3.14,0)):waves(.49)
-        # Fine cirrus scrollwork formed from tapered spirals inlaid around the medallion.
-        for j in range(14):
-            with b.at((0,0,.002),rot=(0,0,j*TAU/14)):
-                for side in (-1,1):
-                    path=[]
-                    for i in range(27):
-                        a=i*.099*pi
-                        r=.389*(1-.833*i/26)
-                        path.append((side*(.516+r*cos(a)),4.101+r*sin(a)))
-                    path.extend([(side*.517,4.084),(side*.543,4.041)])
-                    path[:0]=[(0,4.197),(side*.136,4.069),(side*.289,3.914),
-                              (side*.514,3.744),(side*.688,3.748),(side*.854,3.886)]
-                    ribbon(path,[.012+.051*sin(i*pi/(len(path)-1)) for i in range(len(path))],
-                           .0021,'gold')
-                flat([(0,4.263),(.087,4.361),(0,4.609),(-.087,4.361)],.002,'gold')
-        engraving(2.52,.001)
-    finish('Lotus compass • floating white jade landing')
+        disc(5.27,-.009,'shade',112)
+        tile_ring(3.709,5.27,28,-.002,.5)
+        tile_ring(3.062,3.705,24,-.002)
+        # A continuous central slab prevents radial seams across the gold relief.
+        disc(3.056,-.002,'frost',144)
+        ruyi()
+        for r,w,c in [(3.055,.016,'gold'),(3.085,.006,'lightgold'),
+                      (4.626,.023,'gold'),(4.66,.008,'lightgold')]:
+            ring(r,w,.001,c,160)
+    finish('Terrace • ruyi cloud inlaid in white jade')
 
 def bridge_deck():
     center=-18.625
@@ -206,95 +244,193 @@ def bridge_deck():
             profile((sign*1.79,y,0),[(-2.41,.24),(-1.59,.48),(-.616,.48)],'blanc',8)
             profile((sign*1.79,y,0),[(-2.86,.05),(-2.48,.21),(-2.41,.325),(-2.21,.32)],'gold',8)
             profile((sign*1.79,y,0),[(-3.57,.03),(-2.94,.146),(-2.81,.06)],'aqua',6)
-    for j in range(14):
-        y=-25.25+(j+.5)*13.25/14
-        h=13.25/14-.009
-        color=('blanc','platinum','blanc','pearl')[j%4]
+    for j in range(18):
+        y=-25.25+(j+.5)*13.25/18
+        h=13.25/18-.005
         for s in (-1,1):
-            b.box((s*.673,y,-.041),(1.339,h,.082),color if s==1 else 'blanc')
-            b.box((s*1.694,y,-.041),(.678,h,.082),'seafoam' if j%2 else 'platinum')
-            with b.at((s*1.683,y,.003),rot=(0,0,s*pi/2)):waves(.505)
+            color=('alabaster','frost','snow','chalk')[(j+s)%4]
+            b.box((s*.841,y,-.041),(1.678,h,.082),color)
+            b.box((s*1.994,y,-.041),(.619,h,.082),'chalk' if j%2 else 'frost')
     for s in (-1,1):
-        for offset,w,c in [(1.33,.022,'gold'),(1.39,.06,'turquoise'),(1.45,.021,'gold'),
-                           (1.94,.023,'gold'),(1.996,.069,'turquoise')]:
-            b.box((s*offset,center,.0006),(w,13.25,.006),c)
-    for k in (0,1,2):
-        with b.at((0,-23.003+k*4.396,0)):
-            engraving(.765,.002)
-    finish('Jade causeway • inlaid ribbons and lower arches')
+        for offset,w,c in [(1.692,.021,'gold'),(1.729,.008,'lightgold'),(1.998,.012,'gold')]:
+            b.box((s*offset,center,.0006),(w,13.25,.004),c)
+    finish('Causeway • marble paving and lower arches')
 
-def post(lantern):
-    b.box((0,0,.087),(.405,.405,.174),'marble')
-    b.box((0,0,.194),(.377,.377,.064),'blanc')
-    b.box((0,0,.245),(.294,.294,.048),'gold')
-    profile((0,0,0),[(.269,.184),(.75,.166),(.814,.214),(.877,.219)],'blanc',8)
-    b.box((0,0,.907),(.366,.366,.087),'gold')
-    if lantern:
-        profile((0,0,0),[(.944,.212),(1.015,.149)],'persian',6)
-        profile((0,0,0),[(1.014,.144),(1.411,.175)],'silk',6)
-        for i in range(6):
-            with b.at(rot=(0,0,i*TAU/6+pi/8)):
-                b.tube([(.147,0,1.01),(.178,0,1.413)],.017,'brass',4)
-        profile((0,0,0),[(1.373,.188),(1.43,.277),(1.522,.128),(1.649,.028)],'jade',6)
-        profile((0,0,0),[(1.411,.274),(1.456,.278)],'gold',6)
-        profile((0,0,0),[(1.548,.047),(1.645,.057),(1.775,.011)],'gold',6)
+def temple_light(hero):
+    """Gilded hexagonal lantern. Corner rolls extend into free-standing upturned ears."""
+    n=6
+    profile((0,0,0),[(-.018,.082),(.047,.145),(.066,.182),(.082,.191)],'gold',n,0)
+    profile((0,0,0),[(.079,.193),(.098,.216),(.129,.22)],'brass',n,0)
+    profile((0,0,0),[(.11,.239),(.131,.239),(.155,.211)],'gold',n,0)
+    profile((0,0,0),[(.147,.192),(.461,.196)],'silk',n,0)
+    profile((0,0,0),[(.446,.209),(.473,.224),(.489,.227)],'brass',n,0)
+    # Interpolating the upturn between purlins keeps the eaves curved at the corners.
+    edges=[(.477,.217,.011),(.506,.289,.044),(.542,.291,.047),
+           (.55,.216,.033),(.59,.121,.008),(.634,.069,0)]
+    rows=[]
+    sides=5 if hero else 2
+    for z,r,lift in edges:
+        row=[]
+        for j in range(n):
+            for k in range(sides):
+                a0=TAU*j/n
+                a1=TAU*(j+1)/n
+                t=k/sides
+                row.append((r*((1-t)*cos(a0)+t*cos(a1)),
+                            r*((1-t)*sin(a0)+t*sin(a1)),z+lift*abs(1-2*t)**2))
+        rows.append(row)
+    for j,material in enumerate(('brass','gold','lightgold','gold','gold')):
+        b.grid(rows[j:j+2],material,True,True,False)
+    profile((0,0,0),[(.616,.068),(.649,.083),(.684,.049),(.766,.009)],'gold',8)
+    if hero:
+        b.ball((0,0,.703),.049,'lightgold',10,5)
+        for j in range(6):
+            with b.at(rot=(0,0,(j+.5)*TAU/6)):
+                # Alternating warm bronze ridges make the gold canopy legible when lit from above.
+                for k in (-1,1):
+                    b.tube([(.07,k*.011,.637),(.124,k*.027,.588),(.189,k*.04,.564),
+                            (.234,k*.057,.555)],[.005,.009,.01,.003],'brass',4)
+                b.tube([(.25,0,.513),(.242,0,.473),(.227,0,.449),(.212,0,.431)],
+                       [.012,.008,.016,.002],'lightgold',5)
+
+    for j in range(n):
+        with b.at(rot=(0,0,j*TAU/n)):
+            b.tube([(.192,0,.14),(.196,0,.468)],.019,'gold',6)
+            b.tube([(.066,0,.643),(.177,0,.592),(.262,0,.578),(.307,0,.607),
+                    (.333,0,.661)],[.009,.015,.017,.015,.003],'lightgold',5)
+            if hero:
+                profile((.193,0,0),[(.135,.023),(.169,.03),(.203,.022)],'lightgold',6)
+                profile((.197,0,0),[(.408,.022),(.444,.03),(.475,.023)],'lightgold',6)
+                b.tube([(.214,0,.104),(.217,0,.061),(.218,0,.045),(.219,0,.017)],
+                       [.016,.011,.023,.003],'lightgold',5)
+        if hero or j in (1,4):
+            with b.at((0,0,.299),rot=(0,0,(j-1)*TAU/n)):
+                # Floral lattice and central white silk disc.
+                path=[]
+                steps=24 if hero else 12
+                for k in range(steps):
+                    angle=k*TAU/steps
+                    radius=.057+.013*cos(4*angle)
+                    path.append((radius*cos(angle),-.174,radius*sin(angle)))
+                b.tube(path,.008,'brass',4,True)
+                b.star((0,-.179,0),.044,'brass',6)
+                if hero:
+                    for sign in (-1,1):
+                        for h in (-1,1):
+                            b.tube([(.037*sign,-.175,h*.143),(.037*sign,-.175,h*.113),
+                                    (.073*sign,-.175,h*.113),(.073*sign,-.175,h*.078)],
+                                   .007,'brass',4)
+                    b.ball((0,-.19,0),.014,'parchment',6,3)
+                    for h in (-1,1):
+                        b.tube([(-.016,-.174,h*.115),(0,-.174,h*.091),(.016,-.174,h*.115)],
+                               [.002,.009,.002],'brass',4)
+
+
+def post(lamp=0):
+    """Fluted marble pier with gold bands, lotus-bud finial or a pagoda lantern."""
+    hero=lamp==2
+    for center,size,c in [(.063,(.304,.304,.127),'alabaster'),
+                          (.139,(.256,.256,.032),'shade'),
+                          (.17,(.252,.252,.033),'gold')]:
+        b.box((0,0,center),size,c)
+    rows=[]
+    for z,r in [(.177,.117),(.206,.109),(.791,.107),(.822,.119)]:
+        rows.append([(r*x,r*y,z) for x,y in [(1,.778),(.778,1),(-.778,1),(-1,.778),
+                                               (-1,-.778),(-.778,-1),(.778,-1),(1,-.778)]])
+    b.grid(rows,'frost',False)
+    b.box((0,0,.839),(.253,.253,.041),'gold' if lamp else 'snow')
+    # A subtle recessed scroll line reads along the light-facing edge.
+    for k in (range(4) if hero else (0,2)):
+        with b.at(rot=(0,0,k*pi/2)):
+            b.box((0,-.109,.483),(.138,.004,.506),'alabaster')
+            for sign in (-1,1):
+                b.box((.068*sign,-.113,.49),(.007,.005,.54),'shade')
+            if hero:
+                for sign in (-1,1):
+                    b.curve([(-.065,-.11,.476+sign*.235),(0,-.11,.476+sign*.273),
+                             (.065,-.11,.476+sign*.235)],.004,'gold',4,3)
+                b.star((0,-.111,.662),.029,'gold')
+    if lamp:
+        profile((0,0,0),[(.857,.141),(.883,.154),(.925,.095)],'gold',8)
+        with b.at((0,0,.924),scale=1 if hero else .688):
+            temple_light(hero)
     else:
-        profile((0,0,0),[(.938,.191),(.994,.173),(1.07,.092)],'blanc',8)
-        profile((0,0,0),[(1.054,.093),(1.13,.119),(1.245,.026)],'gold',8)
-    for j in range(4):
-        with b.at((0,0,.492),rot=(0,0,j*pi/2)):
-            with b.at((0,-.161,0),(0,pi/4,0)):
-                b.box((0,0,0),(.134,.02,.134),'tael')
-                b.box((0,-.015,0),(.087,.017,.087),'jade')
+        profile((0,0,0),[(.855,.095),(.868,.109),(.894,.093)],'gold',8)
+        profile((0,0,0),[(.892,.069),(.926,.102),(.997,.094),(1.057,.021)],'lightgold',8,0,True)
+        for k in range(4):
+            with b.at(rot=(0,0,k*pi/2)):
+                b.tube([(0,-.037,.882),(.046,-.087,.918),(.048,-.079,.975),
+                        (0,-.055,1.038)],[.016,.023,.019,.002],'gold',5)
 
-def railing(length):
-    """Long carved lintels and pierced stone screen."""
-    b.box((0,0,.085),(length,.266,.166),'blanc')
-    b.box((0,0,.188),(length,.169,.041),'gold')
-    b.box((0,0,.676),(length,.129,.145),'gold')
-    b.box((0,0,.74),(length,.187,.093),'blanc')
-    b.box((0,0,.646),(length,.154,.033),'jade')
-    span=length-.28
-    for j in (-1,1):
-        x=j*span*.291
-        b.box((x,0,.406),(.133,.132,.423),'marble')
-        b.box((x,0,.409),(.182,.155,.19),'blanc')
-        for s in (-1,1):
-            a=V((j*span*.127,0,.408))
-            d=V((j*(span*.282),0,.409+s*.186))
-            b.tube([a,d],.054,'blanc',5)
-    with b.at((0,0,.411),(0,pi/4,0)):
-        b.box((0,0,0),(.298,.105,.298),'gold')
-        b.box((0,0,0),(.238,.141,.238),'jade')
-        b.box((0,0,0),(.137,.157,.137),'seafoam')
-    for s in (-1,1):
-        with b.at((s*span*.412,0,.419),(0,s*.26,0)):
-            b.box((0,0,0),(.07,.11,.488),'blanc')
+def railing(length,close=False):
+    """Two-tier carved screen with a pierced upper register and cloud relief."""
+    for z,depth,h,c in [(.048,.181,.096,'alabaster'),(.121,.164,.047,'snow'),
+                        (.146,.151,.012,'gold'),(.311,.093,.314,'inset'),
+                        (.474,.137,.037,'carving'),(.511,.154,.043,'snow'),
+                        (.697,.126,.019,'gold'),(.733,.149,.063,'carving'),
+                        (.773,.192,.025,'snow')]:
+        b.box((0,0,z),(length,depth,h),c)
+    span=length*.5-.108
+    for side in (-1,1):
+        # Pierced opening and ogee braces at the top.
+        b.tube([(side*(span-x),0,h) for x,h in ((.017,.516),(.078,.521),(.132,.547),
+                (.147,.599),(.104,.628),(.071,.604))],
+               [.052,.044,.039,.036,.031,.017],'alabaster',5)
+        b.tube([(side*(span-x),0,h) for x,h in ((.006,.494),(.054,.624),(.107,.669),(.211,.693))],
+               [.046,.043,.037,.02],'carving',5)
+        if close:
+            b.star((side*(span-.061),-.077,.736),.035,'gold',5)
+            b.tube([(side*(span-x),-.039,h) for x,h in ((.002,.521),(.047,.623),(.108,.681),(.199,.692))],
+                   [.006,.009,.008,.002],'lightgold',4)
+    for side in (-1,1):
+        # Marble strips carve raised highlights onto the inlaid panel.
+        def motif(path,widths,depth,c):
+            pts=[(side*span*x,depth,h) for x,h in path]
+            if close and len(path)>6 and c=='snow':
+                b.curve(pts,widths,c,5,2)
+            else:
+                b.tube(pts,widths,c,4)
+        motif([(.00,.257),(.129,.347),(.289,.387),(.455,.334),(.613,.263),
+               (.754,.224),(.903,.253),(.963,.332),(.914,.387),(.819,.405),
+               (.757,.367),(.781,.32),(.846,.327)],
+              [.028,.038,.041,.035,.027,.03,.044,.037,.035,.031,.024,.023,.009],
+              -.05,'snow')
+        motif([(.142,.323),(.169,.268),(.282,.227),(.389,.225),(.493,.257),(.443,.316)],
+              [.019,.026,.029,.027,.019,.004],-.05,'carving')
+        if close:
+            motif([(.008,.359),(.133,.419),(.247,.434),(.398,.391),(.58,.323),
+                   (.664,.276),(.779,.28),(.87,.306)],
+                  [.002,.007,.009,.006,.005,.007,.01,.002],-.076,'gold')
+            motif([(.408,.341),(.55,.395),(.677,.425),(.723,.382),(.681,.353)],
+                  [.015,.03,.027,.02,.008],-.051,'carving')
+    if close:
+        b.star((0,-.068,.312),.105,'carving',6)
+        b.star((0,-.097,.312),.043,'lightgold')
 
 def parapets():
     count=8
     r=5.104
     start=acos(2.204/r)
     y=-30+r*sin(start)
+    step=(-12.236-y)/count
     for s in (-1,1):
         dx=s*2.204
-        for i in range(count):
-            with b.at((dx,y+(-12.236-y)*i/count,0)):
-                post(i%3==0)
-            with b.at((dx,y+(-12.236-y)*(i+.5)/count,0),(0,0,pi/2)):
-                railing((-12.236-y)/count)
-        with b.at((dx,-12.236,0)):post(True)
+        for i in range(count+1):
+            with b.at((dx,y+step*i,0),(0,0,-s*pi/2 if i else 0)):
+                post(2 if i==0 else int(i%2==0))
+            if i<count:
+                with b.at((dx,y+step*(i+.5),0),(0,0,-s*pi/2)):
+                    railing(step,i<2)
     count=16
     da=(pi+2*start)/count
     for i in range(count):
         a=start-i*da
         if i:
-            with b.at((r*cos(a),-30+r*sin(a),0),(0,0,a+pi/2)):
-                post(i%4==0)
+            with b.at((r*cos(a),-30+r*sin(a),0),(0,0,a+pi/2)):post()
         a-=da*.5
-        with b.at((r*cos(da*.5)*cos(a),-30+r*cos(da*.5)*sin(a),0),(0,0,a+pi/2)):
-            railing(2*r*sin(da*.5))
-    finish('Pierced balustrades • hexagonal lamps')
+        with b.at((r*cos(da*.5)*cos(a),-30+r*cos(da*.5)*sin(a),0),(0,0,a-pi/2)):
+            railing(2*r*sin(da*.5),i<3 or i>=count-3)
+    finish('Balustrade • relief screens and gilded pagoda lanterns')
 
 def lantern(x,y,z,scale):
     with b.at((x,y,z),(0,0,0),scale):
@@ -649,7 +785,7 @@ parapets()
 b=Sculpt(collection('02 • Nantianmen'))
 portal()
 print('TRIANGLES total',triangles,flush=True)
-assert triangles<=165000,'Exceeded the archway triangle budget'
+assert triangles<=200000,'Exceeded the archway triangle budget'
 out=ROOT/'dist/v7/Nantian.glb'
 out.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_animations=False,
@@ -658,14 +794,19 @@ studio=collection('03 • Preview')
 light(studio,(-18,-22,31),3.6,.152,(1,.815,.585),True)
 light(studio,(9,-25,14),1598,8,(1,.784,.613))
 light(studio,(12,-7,13),3715,8,(1,.861,.653))
-overview=camera(studio,'Over the clouds',(-22,-44,16),(0,-22,1.31),41)
+overview=camera(studio,'Over the clouds',(-22,-44,16),(0,-22,1.31),50)
 detail=camera(studio,'Along the causeway',(1,-26,2.52),(0,-11,5.51),24)
 detail.data.type='PERSP';detail.data.lens=25
-sc.render.resolution_x=1176;sc.render.resolution_y=792
+opening=camera(studio,'The cloud path • opening shot',(0,-31.96,.85),(0,-30,.87),2)
+opening.data.type='PERSP'
+opening.data.lens=opening.data.sensor_width*9/(32*tan(radians(49/2)))
+opening.data.clip_start=.04
+sc.render.resolution_x=1280;sc.render.resolution_y=720
 sc.camera=overview
 save('Nantian')
 if folder:=os.getenv('NANTIAN_PREVIEW'):
-    for key,cam in [('bridge',detail),('bridge-overview',overview)]:
+    for key,cam in [('bridge',opening),('bridge-overview',overview)]:
+        if os.getenv('NANTIAN_FRONT_ONLY') and cam!=opening:continue
         sc.camera=cam
         sc.render.filepath=str(Path(folder)/(key+'.png'))
         bpy.ops.render.render(write_still=True)

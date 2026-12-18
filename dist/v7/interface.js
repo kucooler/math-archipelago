@@ -125,6 +125,14 @@ export function interfaceFor(game,budget,prefs){
     $('#timeLeft').textContent=people[session.owner].name+'今日剩余 '+Math.floor(s/60)+' 分 '+s%60+' 秒'
     settings();modal('pausePanel')
   }
+  function depart(){
+    if(!hud.classList.contains('welcome')||game.opening||sheet.open)return
+    hud.classList.remove('welcome')
+    game.explore()
+    ring(523,784,988)
+  }
+  $('#depart').onclick=depart
+  $('#compose').onclick=()=>game.compose()
   function skip(){
     game.skip()
     refresh()
@@ -132,11 +140,14 @@ export function interfaceFor(game,budget,prefs){
   const shortcuts={KeyQ:swap,KeyE:()=>$('#mood').click(),KeyF:()=>action('Cast'),KeyR:()=>action('Duo'),
     Space:()=>action('Jump'),KeyC:()=>$('#lens').click(),Escape:()=>!$('#express').hidden?dismiss():game.portrait?changeLens(0):pause()}
   const input=controls($('#world'),$('#stick'),{
-    dismiss,look:(...args)=>{if(!game.opening&&!sheet.open)game.orbit(...args)},
+    dismiss,
+    tap:(x,y)=>{if(!sheet.open)game.inspect(x,y)},
+    look:(...args)=>{if(!game.opening&&!sheet.open)game.orbit(...args)},
     shortcut(code){
+      if(code==='Enter'&&hud.classList.contains('welcome')){game.opening?skip():depart();return true}
       if(!shortcuts[code])return false
       if(game.opening)skip()
-      else shortcuts[code]()
+      else{depart();shortcuts[code]()}
       return true
     }
   })
@@ -212,6 +223,7 @@ export function interfaceFor(game,budget,prefs){
   $('#next').onclick=()=>question(quiz.count===7?quiz.restart():quiz.next())
   $('#finish').onclick=()=>{close();if(quiz.count===7)action('Duo')}
   function refresh(){
+    if($('#compose').hidden===game.closeup)$('#compose').hidden=!game.closeup
     if(game.opening!==hud.hidden){
       hud.hidden=game.opening
       $('#intro').hidden=!game.opening
@@ -226,9 +238,18 @@ export function interfaceFor(game,budget,prefs){
   }
   if(session.owner===1)game.swap()
   characters()
-  if(!prefs.get('film',!matchMedia('(prefers-reduced-motion: reduce)').matches))skip()
+  if(!prefs.get('film',false))skip()
   $('#intro').hidden=!game.opening
   refresh()
   if(!session.persistent)notify('无法持久保存，时长仅在本次打开时有效')
-  return {refresh,pause,block,get paused(){return paused},axes:()=>sheet.open?[0,0]:input.axes(),clear:input.clear}
+  function axes(){
+    if(sheet.open)return [0,0]
+    const v=input.axes()
+    if(v[0]||v[1]){
+      if(game.opening)skip()
+      depart()
+    }
+    return v
+  }
+  return {refresh,pause,block,get paused(){return paused},axes,clear:input.clear}
 }

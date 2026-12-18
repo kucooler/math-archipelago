@@ -28,13 +28,13 @@ function fail(message){
   $('#sheet').close()
 }
 async function assets(){
-  const files=['cloud','Prince','Princess','Nantian','Yaochi','Lingxiao']
+  const files=['cloud','Prince','Princess','Nantian','Tiantai','Yaochi','Lingxiao']
   const gltf=new T.GLTFLoader(),abort=new AbortController()
   const timer=setTimeout(()=>abort.abort(),90000)
   let done=0
   async function load(name){
-    const url=name+(name==='cloud'?'.webp':'.glb')
-    const response=await fetch(new URL(url,import.meta.url),{signal:abort.signal})
+    const url=name==='cloud'?'cumulus.webp':name+'.glb'
+    const response=await fetch(new URL(url+"?v=8",import.meta.url),{signal:abort.signal})
     if(!response.ok)throw Error(url+' '+response.status)
     let model
     if(name==='cloud'){
@@ -43,7 +43,7 @@ async function assets(){
       try{await img.decode();model=new T.Texture(img)}
       finally{URL.revokeObjectURL(img.src)}
     }else model=await gltf.parseAsync(await response.arrayBuffer(),'')
-    $('#meter').value=5+13*++done
+    $('#meter').value=5+78*++done/files.length
     return [name,model]
   }
   try{return Object.fromEntries(await Promise.all(files.map(load)))}

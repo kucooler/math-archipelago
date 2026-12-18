@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#123b47">
   <title>天宫云阙 · 星趣岛</title>
-  <link rel="icon" href="icon0.webp">
+  <link rel="icon" href="icon0.webp?v=8">
   <link rel="preload" href="title.woff" as="font" crossorigin>
-  <link rel="stylesheet" href="court.css">
+  <link rel="stylesheet" href="court.css?v=8">
   <link rel="modulepreload" href="../three.min.js">
 </head>
 <body>
@@ -22,7 +22,7 @@
  <symbol id="phoenix" viewBox="0 0 32 32"><path d="M10 28c13-1 18-8 18-22-5 9-13 6-14 15M23 4C8 5 2 13 5 27m10-13c-6-3-2-9-2-9m-1 21C9 18 14 12 8 9m13 6-3-6 6-2"/></symbol>
  <symbol id="dress" viewBox="0 0 32 32"><path d="m11 5-8 4 1 10 5-1v10h14V18l5 1 1-10-8-4-5 2Zm0 0 9 10m1-10L9 19m0-1h14M9 21h14"/></symbol>
 </svg>
-<canvas id="world" aria-label="天宫云阙三维场景，可拖动旋转视角"></canvas>
+<canvas id="world" aria-label="天宫云阙三维场景，轻点角色看特写，拖动旋转视角"></canvas>
 <section id="loading">
   <div class="haze"></div>
   <div class="splash">
@@ -38,10 +38,12 @@
   <h2>天宫云阙</h2>
   <button id="skip">跳过开场</button>
 </section>
-<main id="hud" hidden>
+<main id="hud" class="welcome" hidden>
+  <button id="compose" hidden>返回合影</button>
+  <button id="depart"><i></i>踏上云桥<i></i></button>
   <nav id="twins" aria-label="切换主角">
-    <button data-hero="0" aria-pressed="true"><img src="icon0.webp" alt=""><span>伊泽<small>青龙王子</small></span></button>
-    <button data-hero="1" aria-pressed="false"><img src="icon1.webp" alt=""><span>麦琪<small>凤凰公主</small></span></button>
+    <button data-hero="0" aria-pressed="true"><img src="icon0.webp?v=8" alt=""><span>伊泽<small>青龙王子</small></span></button>
+    <button data-hero="1" aria-pressed="false"><img src="icon1.webp?v=8" alt=""><span>麦琪<small>凤凰公主</small></span></button>
   </nav>
   <div class="place"><strong id="area">莲华台</strong><span id="goal">穿过南天门，前往凌霄殿</span></div>
   <div id="tools">
@@ -90,6 +92,6 @@
     <div class="settings"><button id="finish">回到主殿</button><button class="primary" id="next">下一题</button></div>
   </section>
 </dialog>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=8"></script>
 </body>
 </html>
