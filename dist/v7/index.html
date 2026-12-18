@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#123b47">
+  <title>天宫云阙 · 星趣岛</title>
+  <link rel="icon" href="icon0.webp">
+  <link rel="preload" href="title.woff" as="font" crossorigin>
+  <link rel="stylesheet" href="court.css">
+  <link rel="modulepreload" href="../three.min.js">
+</head>
+<body>
+<svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="star" viewBox="0 0 32 32"><path d="M16 2c1.8 9 4.6 12 13 14-8.4 1.7-11.6 5.1-13 14C14 21 11 18 3 16 11 14 14 11 16 2Z"/><path d="m16 10 4 6-4 6-4-6Z" fill="currentColor"/></symbol>
+ <symbol id="pause" viewBox="0 0 32 32"><path d="M10 7v18M22 7v18" stroke-width="4"/></symbol>
+ <symbol id="camera" viewBox="0 0 32 32"><path d="M3 10h6l3-4h8l3 4h6v16H3Z"/><circle cx="16" cy="17" r="6"/><path d="M25 13h.1"/></symbol>
+ <symbol id="smile" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M9 14q2-5 5 0m4 0q2-5 5 0M11 19q5 7 10 0"/></symbol>
+ <symbol id="jump" viewBox="0 0 32 32"><circle cx="17" cy="5" r="2.5" fill="currentColor"/><path d="m6 6 9 6 11-6m-10 6-3 7-8 6m8-6 8 1 1 6" stroke-width="2.9"/><path d="M6 29q10-2 20 0"/></symbol>
+ <symbol id="dual" viewBox="0 0 32 32"><path d="M14 25C6 23 3 17 2 5l12 9m4 11c8-2 11-8 12-20l-12 9M3 12l8 6m18-6-8 6M16 3c0 4 1 5 4 5-3 1-4 2-4 5 0-3-1-4-4-5 3 0 4-1 4-5Z"/><path d="m16 17 3 5-3 7-3-7Z" fill="currentColor"/></symbol>
+ <symbol id="dragon" viewBox="0 0 32 32"><path d="m20 10-4-6 6 4 6-3-2 6 4 6-4 1-4-3c-6-3-14 5-7 8 7 4 13-5 6-5-2 0-2 3 0 3M19 8C10 5 5 12 5 18c0 10 14 15 21 7M5 15l-3-2m4-2L5 8m5 0V4m13 7h.2"/></symbol>
+ <symbol id="phoenix" viewBox="0 0 32 32"><path d="M10 28c13-1 18-8 18-22-5 9-13 6-14 15M23 4C8 5 2 13 5 27m10-13c-6-3-2-9-2-9m-1 21C9 18 14 12 8 9m13 6-3-6 6-2"/></symbol>
+ <symbol id="dress" viewBox="0 0 32 32"><path d="m11 5-8 4 1 10 5-1v10h14V18l5 1 1-10-8-4-5 2Zm0 0 9 10m1-10L9 19m0-1h14M9 21h14"/></symbol>
+</svg>
+<canvas id="world" aria-label="天宫云阙三维场景，可拖动旋转视角"></canvas>
+<section id="loading">
+  <div class="haze"></div>
+  <div class="splash">
+    <div class="medallion"><svg><use href="#star"/></svg></div>
+    <h1>天宫云阙</h1>
+    <p id="loadText" role="status">正在唤醒天宫</p>
+    <progress id="meter" value="2" max="100"></progress>
+    <div id="recovery" hidden><button id="retry">重新加载</button><a href="../">返回星趣岛</a></div>
+  </div>
+  <noscript>请启用 JavaScript</noscript>
+</section>
+<section id="intro" hidden>
+  <h2>天宫云阙</h2>
+  <button id="skip">跳过开场</button>
+</section>
+<main id="hud" hidden>
+  <nav id="twins" aria-label="切换主角">
+    <button data-hero="0" aria-pressed="true"><img src="icon0.webp" alt=""><span>伊泽<small>青龙王子</small></span></button>
+    <button data-hero="1" aria-pressed="false"><img src="icon1.webp" alt=""><span>麦琪<small>凤凰公主</small></span></button>
+  </nav>
+  <div class="place"><strong id="area">莲华台</strong><span id="goal">穿过南天门，前往凌霄殿</span></div>
+  <div id="tools">
+    <button id="lens" aria-label="切换全身、脸部特写和探索视角" title="切换视角 C"><svg><use href="#camera"/></svg></button>
+    <button id="menu" aria-label="暂停与帮助" title="暂停与帮助 Esc"><svg><use href="#pause"/></svg></button>
+  </div>
+  <div id="stickBox">
+    <div id="stick" role="group" aria-label="拖动行走，推到底疾跑"><span></span><i></i></div>
+    <span class="desktop">WASD 移动　Shift 疾跑</span>
+    <span class="touch">推到底可疾跑</span>
+  </div>
+  <section id="actions" aria-label="动作">
+    <button id="mood" title="动作和表情 E"><svg><use href="#smile"/></svg>表情</button>
+    <button data-do="Duo" title="龙凤共鸣 R"><svg><use href="#dual"/></svg>共鸣</button>
+    <button data-do="Jump" title="跳跃 空格"><svg><use href="#jump"/></svg>跳跃</button>
+    <button data-do="Cast" title="召唤 F"><svg><use href="#dragon"/></svg><span>唤青龙</span></button>
+  </section>
+  <div id="hall" hidden><button id="skyMap"><svg><use href="#star"/></svg>点亮北斗</button><button id="silks"><svg><use href="#dress"/></svg>换装</button></div>
+  <section id="express" class="panel" hidden aria-label="表情和动作"></section>
+  <div id="swatches" class="panel" hidden></div>
+  <button id="back" hidden>回到探索</button>
+  <output id="toast" hidden></output>
+</main>
+<dialog id="sheet" class="panel">
+  <section id="pausePanel">
+    <h2>天宫云阙</h2>
+    <p id="timeLeft"></p>
+    <div class="guide">
+      <p>点头像或按 Q 切换伊泽和麦琪。沿云桥直行，登上白玉阶，到殿中换装、点亮北斗。</p>
+      <p>拖动场景转动镜头，双指或滚轮缩放。点相机查看全身和表情。</p>
+      <p class="desktop">方向键或 WASD 行走，Shift 疾跑，空格跳跃。F 召唤，R 共鸣，E 表情，C 切换镜头。</p>
+      <p class="touch">左手推摇杆行走，推到底疾跑。右手拖动镜头，点按招式召唤神兽。</p>
+    </div>
+    <div class="settings"><button id="audio"></button><button id="quality"></button></div>
+    <button id="resume" class="primary">继续探索</button>
+    <div class="settings"><button id="again">重看开场</button><a href="../">回到学习群岛</a></div>
+  </section>
+  <section id="blocked" hidden><h2>休息一下</h2><p id="reason"></p><a class="primary" href="../">回到学习群岛</a></section>
+  <section id="quiz" hidden>
+    <h2>点亮北斗</h2>
+    <svg id="chart" viewBox="0 0 304 116"><path d="M18 90 56 60 99 51 139 20 181 78 254 91 286 28 139 20"/></svg>
+    <div id="levels" class="settings"></div>
+    <strong id="sum"></strong>
+    <div id="answers" class="settings"></div>
+    <p id="hint" aria-live="polite"></p>
+    <div class="settings"><button id="finish">回到主殿</button><button class="primary" id="next">下一题</button></div>
+  </section>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

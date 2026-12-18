@@ -1,0 +1,193 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {JSDOM} from 'jsdom'
+import * as T from '../dist/three.min.js'
+import {fresh} from '../dist/learning.js'
+import {canWalk,step,location,floor,boom} from '../dist/v7/path.js'
+import {experience} from '../dist/v7/world.js'
+import {interfaceFor} from '../dist/v7/interface.js'
+import {family,constellation} from '../dist/v7/family.js'
+
+const read=name=>readFileSync(new URL('../dist/v7/'+name,import.meta.url))
+async function assets(){
+  const data={cloud:new T.Texture()}
+  // Node test runner has no DOM image decoder. Use the embedded PNG size.
+  globalThis.self=globalThis
+  globalThis.createImageBitmap=async blob=>{
+    const bytes=Buffer.from(await blob.arrayBuffer())
+    assert.equal(bytes.readUInt32BE(0),0x89504e47)
+    return {width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)}
+  }
+  let length=0
+  for(const name of ['Prince','Princess','Lingxiao','Nantian','Yaochi']){
+    const raw=read(name+'.glb')
+    length+=raw.length
+    data[name]=await new T.GLTFLoader().parseAsync(new Uint8Array(raw).buffer,'')
+    const model=data[name]
+    let bones=0,maps=0,meshes=0
+    const expressions=new Set()
+    model.scene.traverse(o=>{
+      if(o.isBone)bones++
+      if(!o.isMesh)return
+      if(o.material.map?.image?.width>0)maps++
+      for(const key in o.morphTargetDictionary)expressions.add(key)
+      meshes++
+      assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
+    })
+    if(name.startsWith('Prince')){
+      assert.equal(model.animations.length,10)
+      assert.ok(meshes<=20&&bones>=63&&maps>=2)
+      assert.equal(expressions.size,41)
+    }else if(name==='Yaochi'){
+      for(let i=1;i<=7;i++)assert.ok(model.scene.getObjectByName('Koi_'+i))
+    }else assert.ok(meshes<=5)
+  }
+  assert.ok(length<12e6)
+  return data
+}
+
+test('a continuous route across the white bridge, through the gates and back',()=>{
+  const p={x:0,y:0,z:30}
+  const seen=new Set()
+  for(let k=0;k<900;k++){
+    const y=p.y
+    step(p,0,-.05)
+    assert.ok(Math.abs(p.y-y)<.15)
+    seen.add(location(p.x,p.z))
+  }
+  assert.equal(p.y,2.4)
+  assert.ok(p.z>=-13.66&&p.z< -13.5)
+  assert.equal(seen.size,7)
+  step(p,0,43)
+  assert.equal(location(p.x,p.z),'莲华台')
+  assert.ok(!canWalk(3.18,12)&&!canWalk(11,5)&&!canWalk(4,-7.4)&&!canWalk(2.21,18))
+  assert.equal(floor(-9,4),.17)
+  const arm=boom({x:4,y:3.8,z:-9},{x:0,y:0,z:1},5)
+  assert.ok(arm>.4&&arm<1.2)
+  // The terrace railing has an opening where it joins the bridge.
+  assert.equal(boom({x:0,y:1.15,z:23},{x:0,y:0,z:1},4.2),4.2)
+})
+
+test('constellation never credits retries or skipped questions, difficulty progress is independent',()=>{
+  const chart=constellation()
+  for(const [i,limit] of [9,19,99].entries()){
+    for(let j=0;j<7;j++){
+      chart.next(i)
+      assert.equal(chart.count,j)
+      const q=chart.next()
+      assert.ok(q.expr.split(' × ').every(n=>Number(n)<=limit))
+      assert.equal(chart.answer(-1),false)
+      assert.equal(chart.count,j)
+      assert.equal(chart.answer(q.value),true)
+      assert.equal(chart.answer(q.value),undefined)
+      assert.equal(chart.count,j+1)
+    }
+  }
+  chart.restart()
+  assert.equal(chart.count,0)
+})
+
+test('family accounting honours pauses and limits, preserves stars and the selected child',()=>{
+  let state=fresh()
+  const store={getItem:()=>JSON.stringify(state),setItem:(k,v)=>{state=JSON.parse(v)}}
+  state.profiles[0].day.ms=1799000
+  const b=family(store)
+  b.advance(520)
+  state.profiles[0].stars=80
+  state.profiles[0].paused=true
+  assert.match(b.advance(800).blocked,/暂停/)
+  state.profiles[0].paused=false
+  assert.match(b.advance(650).blocked,/用完/)
+  assert.equal(state.profiles[0].stars,80)
+  assert.equal(state.profiles[0].day.ms,1800000)
+  state.current=1
+  assert.match(b.advance(10,true).blocked,/切换/)
+  assert.equal(state.profiles[1].day.ms,0)
+})
+
+test('packed cast and courtyard, touch, switching, expressions, outfits and the seven stars',async t=>{
+  const renderer={shadowMap:{}}
+  const models=await assets()
+  const game=experience(renderer,models,true)
+  const {window}=new JSDOM(read('index.html'),{pretendToBeVisual:true,url:'https://example.org/v7/'})
+  const {document}=window
+  Object.assign(globalThis,{window,document,innerWidth:1024,innerHeight:768,matchMedia:()=>({matches:false})})
+  const $=q=>document.querySelector(q),click=q=>$(q).click()
+  const sheet=$('#sheet')
+  sheet.showModal=()=>sheet.open=true
+  sheet.close=()=>sheet.open=false
+  const saved=new Map()
+  const ui=interfaceFor(game,family(window.localStorage),{
+    get:(id,fallback)=>saved.get(id)??fallback,
+    set:(id,v)=>saved.set(id,v)
+  })
+  t.after(()=>window.close())
+  game.resize(768,1024)
+  const tick=()=>{game.tick(1/30,...ui.axes());ui.refresh()}
+  for(let i=0;i<51;i++)tick()
+  assert.ok(game.opening&&$('#hud').hidden)
+  for(let n=0;n<215;n++)tick()
+  assert.ok(game.camera.position.y>2.35)
+  click('#skip')
+  assert.ok(game.camera.position.y>2.35)
+  game.resize(1024,768)
+  assert.ok(!game.opening&&!$('#hud').hidden)
+  const stick=$('#stick')
+  stick.setPointerCapture=()=>{}
+  stick.getBoundingClientRect=()=>({width:110,height:110,left:0,top:0})
+  stick.onpointerdown({pointerId:3,clientX:55,clientY:0})
+  assert.ok(ui.axes()[1]< -4)
+  for(let i=0;i<60;i++)tick()
+  assert.equal(game.pair.hero.player.name,'Run')
+  assert.equal(game.pair.friend.player.name,'Run')
+  const position=game.pair.friend.body.position.clone()
+  click('[data-hero="1"]')
+  assert.equal(game.pair.active,1)
+  tick()
+  assert.ok(game.pair.hero.body.position.distanceTo(position)<.17)
+  const last=game.pair.friend.body.position.clone()
+  for(let i=0;i<226;i++){
+    tick()
+    const q=game.pair.friend.body.position
+    assert.ok(last.distanceTo(q)<.25)
+    assert.ok(canWalk(q.x,q.z))
+    last.copy(q)
+  }
+  stick.onpointerup({pointerId:3})
+  for(let i=0;i<22;i++)tick()
+  assert.equal(game.area,'凌霄宝殿')
+  assert.ok(!$('#hall').hidden)
+  assert.equal(game.pair.friend.body.position.y,2.4)
+  click('#silks');click('#swatches button:nth-child(3)')
+  assert.equal(saved.get('silk1'),2)
+  click('#mood');click('#express button:nth-child(7)')
+  for(let i=0;i<12;i++)tick()
+  assert.equal(game.pair.hero.player.name,'Wink')
+  assert.equal(game.portrait,2)
+  click('#back')
+  click('#skyMap')
+  assert.ok(sheet.open&&!ui.paused)
+  click('#next')
+  for(let i=0;i<7;i++){
+    const [a,b]=$('#sum').textContent.split(' = ')[0].split(' × ').map(Number)
+    const answer=[...document.querySelectorAll('#answers button')].find(o=>Number(o.textContent)===a*b)
+    answer.click()
+    assert.equal(document.querySelectorAll('#chart .lit').length,i+1)
+    if(i<6)click('#next')
+  }
+  click('#finish')
+  assert.ok(game.magic>4&&game.pair.actors.every(o=>o.player.name==='Cast'))
+  click('#menu')
+  assert.ok(sheet.open&&ui.paused)
+  click('#resume')
+  assert.ok(!sheet.open&&!ui.paused)
+  game.resize(768,1024)
+  for(let i=0;i<184;i++)tick()
+  assert.equal(game.magic,0)
+  assert.ok(game.camera.position.toArray().every(Number.isFinite))
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{code:'KeyS'}))
+  assert.ok(ui.axes()[1]>1)
+  window.dispatchEvent(new window.Event('blur'))
+  assert.deepEqual(ui.axes(),[0,0])
+})

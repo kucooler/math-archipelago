@@ -86,6 +86,7 @@ export function performer(student,style=0){
   function play(name,single=false){
     startMixer()
     if(!single&&!locked&&name===animation)return
+    if(!single)locked=0
     animation=name;time=0
     solo=single?actions[name]:null
     if(solo){

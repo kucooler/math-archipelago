@@ -1,3 +1,4 @@
+import {occlusion} from './bake-ao.js'
 // Convert the Blender GLBs in place. Keep the editable .blend files unchanged.
 // Preserve animation channels, morph targets and named fabric swatches. Merge
 // rigid submeshes only when they share transform, skin and surface properties.
@@ -10,9 +11,18 @@ const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'
 await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready,MeshoptSimplifier.ready])
 const dir=process.env.ASSET_DIR||'dist/models'
 const select=process.argv.slice(2)
+const royal=['Prince','Princess'],palace=['Lingxiao','Nantian','Yaochi']
+// Node has no image decoder. Validate embedded PNG dimensions here and leave
+// full texture decoding to the rendering test.
+globalThis.self??=globalThis
+globalThis.createImageBitmap??=async blob=>{
+  const data=new DataView(await blob.arrayBuffer())
+  if(data.getUint32(0)!==0x89504e47)throw Error('Expected an embedded PNG')
+  return {width:data.getUint32(16),height:data.getUint32(20)}
+}
 for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
-  if(!['Yize','Maiqi','Archipelago'].includes(name))throw Error('Unknown project: '+name)
-  const path=dir+'/'+name+'.glb'
+  if(!['Yize','Maiqi','Archipelago',...royal,...palace].includes(name))throw Error('Unknown project: '+name)
+  const path=(!process.env.ASSET_DIR&&(palace.includes(name)||royal.includes(name))?'dist/v7':dir)+'/'+name+'.glb'
   const src=await readFile(path),doc=await io.readBinary(src),root=doc.getRoot()
   if(root.getExtras().academyPacked){console.log(name+' already packed');continue}
   if(name==='Archipelago'){
@@ -34,7 +44,7 @@ for(const name of select.length?select:['Yize','Maiqi','Archipelago']){
 
 async function pack(doc,name,path,sourceSize){
   const root=doc.getRoot()
-  const buffer=root.listBuffers()[0],actor=name==='Yize'||name==='Maiqi',batches=new Map(),old=[]
+  const buffer=root.listBuffers()[0],actor=royal.includes(name)||name==='Yize'||name==='Maiqi',batches=new Map(),old=[]
   let primitives=0,triangles=0
   const make=(type,data,norm=false)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(data).setNormalized(norm)
   for(const node of root.listNodes()){
@@ -44,18 +54,24 @@ async function pack(doc,name,path,sourceSize){
       primitives++
       triangles+=prim.getIndices().getCount()/3
       const mat=prim.getMaterial(),key=mat?.getName()||''
-      if(prim.listTargets().length||prim.getAttribute('COLOR_0')||prim.getAttribute('TEXCOORD_0')||!mat)continue
-      const type=actor&&['Blue','Plum','Violet'].includes(key)?key:
+      if(prim.listTargets().length||prim.getAttribute('COLOR_0')||!mat||mat.getAlphaMode()!=='OPAQUE')continue
+      if(prim.getAttribute('TEXCOORD_0')){
+        if(!royal.includes(name))continue
+        if(!mat.getBaseColorTexture())prim.setAttribute('TEXCOORD_0',null)
+      }
+      const type=royal.includes(name)&&(mat.getBaseColorTexture()||/^(Hair|Hair Ink|Lock|Skin|Glaze|Jade)$/.test(key))?key:actor&&['Blue','Plum','Violet'].includes(key)?key:
         mat.getMetallicFactor()>.4?'Filigree':mat.getEmissiveFactor().some(c=>c>.01)?'Crystal':'Pigment'
-      const id=JSON.stringify([actor?node.getMatrix():node.getName(),root.listSkins().indexOf(node.getSkin()),type,prim.listSemantics().sort()])
+      const rigid=palace.includes(name)&&!/^Koi/.test(node.getName())
+      const id=JSON.stringify([rigid?node.getWorldMatrix():actor?node.getMatrix():node.getName(),root.listSkins().indexOf(node.getSkin()),type,prim.listSemantics().sort()])
       if(!batches.has(id))batches.set(id,{mesh,node,type,parts:[]})
       batches.get(id).parts.push(prim)
       old.push([mesh,prim])
     }
   }
-  const mats=new Map()
+  const mats=new Map(),staticBatches=[]
   for(const {mesh,node,type,parts} of batches.values()){
-    const fabric=['Blue','Violet','Plum'].includes(type)
+    const preserve=royal.includes(name)&&!['Filigree','Crystal','Pigment'].includes(type)
+    const fabric=preserve||['Blue','Violet','Plum'].includes(type)
     const total=parts.reduce((s,p)=>s+p.getAttribute('POSITION').getCount(),0)
     const index=new Uint32Array(parts.reduce((s,p)=>s+p.getIndices().getCount(),0))
     const arrays={},dims={},rgba=new Uint16Array(total*4)
@@ -73,7 +89,7 @@ async function pack(doc,name,path,sourceSize){
       const pp=arrays.POSITION,worldY=node.getTranslation()[1]
       for(let i=v;i<v+count;i++){
         const h=worldY+pp[i*3+1]
-        const shade=actor?1:Math.max(.59,Math.min(1,.81+h*.091))*(.95+.05*Math.sin(pp[i*3]*3.71+pp[i*3+2]*5.3+h*2.6))
+        const shade=actor?1:palace.includes(name)?Math.min(1,Math.max(.68,.91+.115*(arrays.NORMAL?.[3*i+1]||0)+h*.008)):Math.max(.59,Math.min(1,.81+h*.091))*(.95+.05*Math.sin(pp[i*3]*3.71+pp[i*3+2]*5.3+h*2.6))
         for(let k=0;k<3;k++)rgba[i*4+k]=Math.round(65535*(fabric?1:col[k])*shade)
         rgba[i*4+3]=65535
         const scale=actor?16384:2048
@@ -82,7 +98,7 @@ async function pack(doc,name,path,sourceSize){
       v+=count
     }
     if(!mats.has(type)){
-      const m=doc.createMaterial(type).setDoubleSided(true)
+      const m=preserve?parts[0].getMaterial():doc.createMaterial(type).setDoubleSided(true)
         .setMetallicFactor(type==='Filigree'?.46:0).setRoughnessFactor(type==='Filigree'?.28:type==='Crystal'?.25:.68)
       if(fabric)m.setBaseColorFactor(parts[0].getMaterial().getBaseColorFactor())
       mats.set(type,m)
@@ -94,7 +110,9 @@ async function pack(doc,name,path,sourceSize){
     prim.setAttribute('COLOR_0',make('VEC4',rgba,true))
     prim.setIndices(make('SCALAR',total<65535?new Uint16Array(index):index))
     mesh.addPrimitive(prim)
+    if(palace.includes(name)&&!/^Koi/.test(node.getName()))staticBatches.push({p:arrays.POSITION,n:arrays.NORMAL,index,rgba})
   }
+  if(staticBatches.length)occlusion(staticBatches)
   for(const [mesh,p] of old){mesh.removePrimitive(p);p.dispose()}
   for(const m of root.listMeshes())if(!m.listPrimitives().length)m.dispose()
   if(actor){

@@ -9,10 +9,10 @@ export const gait=(speed,previous)=>speed<(previous==='Idle'?.09:.045)?'Idle':
 // Track a slot a little behind one shoulder. As a door or bridge narrows,
 // give up the side offset. Keep a short, distance-sampled route so a partner
 // can follow around a corner instead of beelining into a wall.
-export function escort(side,step,walkable){
+export function escort(side,step,walkable,initial={}){
   const trail=Array.from({length:96},()=>({x:0,z:0}))
   let passing=0
-  let cursor=0,count=0,heading=0,spread=1,vx=0,vz=0,lastX=0,lastZ=0
+  let cursor=0,count=0,heading=initial.heading||0,spread=1,vx=0,vz=0,lastX=initial.x||0,lastZ=initial.z||0
   function clear(p,x,z){
     const dx=x-p.x,dz=z-p.z,n=Math.ceil(Math.hypot(dx,dz)/.16)
     for(let i=1;i<=n;i++)if(!walkable(p.x+dx*i/n,p.z+dz*i/n))return false
