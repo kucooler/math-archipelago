@@ -20,10 +20,22 @@ export function clusteredIndex(geometry,cell){
   }
   const original=index.array
   const compact=new original.constructor(original.length)
+  // Collapsing the embroidery and roof layers can also leave identical
+  // triangles in one cell. Chain by the lowest index, keeping the two
+  // windings separate so culling still works on the far side of a fold.
+  const next=new Uint32Array(Math.floor(original.length/3))
+  const chain=new Uint32Array(position.count)
   let end=0
-  for(let i=0;i<original.length;i+=3){
-    const a=heads[original[i]],b=heads[original[i+1]],c=heads[original[i+2]]
+  triangles:for(let i=0;i<original.length;i+=3){
+    let a=heads[original[i]],b=heads[original[i+1]],c=heads[original[i+2]]
     if(a===b||a===c||b===c)continue
+    if(b<a&&b<c){const t=a;a=b;b=c;c=t}
+    else if(c<a){const t=c;c=b;b=a;a=t}
+    for(let p=chain[a];p;p=next[p-1]){
+      if(compact[3*p-2]===b&&compact[3*p-1]===c)continue triangles
+    }
+    next[end/3]=chain[a]
+    chain[a]=end/3+1
     compact[end++]=a
     compact[end++]=b
     compact[end++]=c
@@ -42,9 +54,11 @@ export function simplifyPasses(mesh,lite){
   const full=g.index
   mesh.onBeforeShadow=()=>g.setIndex(projected)
   mesh.onAfterShadow=()=>g.setIndex(full)
-  // Reflections are filtered at 256 or 512 pixels. Retain the full silk
-  // UV seams and facial details even in this pass.
-  if(!mesh.material.map&&!mesh.morphTargetDictionary){
+  // The ground reflection is blurred at 256/512 pixels. Reuse the
+  // deformed silhouette there, keeping the eye and mouth layers intact.
+  // Keep the extra UV seams on the larger, sharper desktop reflection.
+  const skin=mesh.material.name==='Apricot'
+  if(skin||(!mesh.morphTargetDictionary&&(!mesh.material.map||lite&&mesh.isSkinnedMesh))){
     mesh.onBeforeRender=(_r,_s,camera)=>{
       if(camera.userData.jadeReflection)g.setIndex(projected)
     }

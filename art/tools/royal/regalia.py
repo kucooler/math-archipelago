@@ -13,7 +13,7 @@ def royal_materials(girl):
     palette.update(hair='161222',lock='201C2A',glaze='292235',gold='EDAA39',lightgold='FFE69E',
         skin='FFC09B' if girl else 'FFB58A',blue='263BA4',navy='101747',violet='AD71CD',plum='773780',
         brocade='3148A7',jacquard='DCA2E9',satin='EE7296',orange='FF7012',sun='FFC251',teal='006579',
-        jade='16DFBE',gossamer='FFCCED',leather='352331',pants='453043',pearl='FFEDE3')
+        jade='16DFBE',gossamer='FFCCED',leather='352331',pants='564041',pearl='FFEDE3')
     thin=mat('gossamer')
     bs=thin.node_tree.nodes['Principled BSDF']
     bs.inputs['Alpha'].default_value=.62
@@ -33,8 +33,8 @@ def royal_materials(girl):
         bs.inputs['Roughness'].default_value=.47
         bs.inputs['Sheen Weight'].default_value=.08
 
-SKIRT_RINGS=23
-SKIRT_PANELS=112
+SKIRT_RINGS=31
+SKIRT_PANELS=140
 SASH_ROWS=33
 
 def weave_uvs(obj,girl,hip,shoulder):
@@ -60,29 +60,33 @@ def weave_uvs(obj,girl,hip,shoulder):
                 ring,k=divmod(vertex.index-start,width)
                 column=(face.vertices[0]-start)%width
                 v=ring/(SKIRT_RINGS-1)
-                if part=='violet' and column<70:
+                if part=='violet' and column<90:
                     row=1
-                    u=k/35 if column<35 else 2-k/35
-                elif part=='violet':u=(k-70)/42
+                    u=k/45 if column<45 else 2-k/45
+                elif part=='violet':u=(k-90)/50
                 else:
                     # Match motif phase at the seam. The braid occupies
                     # less of each panel than the field of flowers above it.
-                    u=(k-column//28*28)/28
+                    u=(k-column//35*35)/35
                     v=.035+.96*v**.78
             elif obj.name.startswith('Belt'):
                 if not girl:
                     row=1
                     a=atan2(x*.67,-y)
                     u=.5+a/2.52
-                    v=(z-hip-.083)/.224
+                    v=.015+.88*max(0,(z-hip-.088)/.258)
                     if abs(a)>1.27:
                         row=0;v=.58+z*.23;u=.5+.45*sin(a*2)
                 else:
-                    u=.5+x/.332;v=(z-hip)/.33
+                    u=.5+x/.352;v=.1+.78*(z-hip)/.459
             elif obj.name.startswith('Sleeve'):
-                v=(z-shoulder+.158)/.17
-                u=.5+y/.204
-                if -0.01<v<.13:v=.13+v*.41
+                # Map the sleeve along the rest rings. A height projection
+                # collapses the top of the puff onto one row of the atlas.
+                column=(face.vertices[0]-start)%36
+                ring,k=divmod(vertex.index-start,36)
+                if column==35 and k==0:k=36
+                u=k/18 if column<18 else 2-k/18
+                v=.03+.84*max(0,1-ring/(33 if part=='jacquard' else 21))
             elif obj.name.startswith(('Silk','Ribbon')):
                 t=(vertex.index//7)/(SASH_ROWS-1)
                 u=.12+.68*t
@@ -162,22 +166,85 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
     shade='jacquard' if girl else 'blue'
     accent='satin' if girl else 'navy'
     gem='rose' if girl else 'jade'
-    b.lathe((0,0,0),[(shoulder-.02,.065),(shoulder+.019,.054),(shoulder+.066,.048),(z0-.102,.06)],'skin')
-    b.lathe((0,0,0),[(hip-.06,.137,.088),(hip+.02,.127,.078),(hip+.12,.119,.086),
-        (shoulder-.135,.131,.092),(shoulder-.072,.15,.094),(shoulder-.032,.159,.085),
-        (shoulder-.007,.131,.074),(shoulder+.012,.088,.068),(shoulder+.041,.059,.064)],shade,36)
-    b.lathe((0,0,shoulder),[(.005,.078),(.039,.069),(.052,.064)],'white',32)
-    b.tube([(.078*sin(t),-.07*cos(t),shoulder+.032) for t in [TAU*i/28 for i in range(28)]],
-           .013,accent,8,True)
-    # Folded crossing collar, right flap on top.
-    for s in (1,-1):
-        path=[(s*.069,.043,shoulder+.04),(s*.074,-.033,shoulder+.024),
-              (s*.04,-.081,shoulder-.01),(0,-.096+s*.005,shoulder-.046),
-              (-s*.08,-.077,shoulder-.084)]
-        b.curve(path,[.011,.017,.015,.013,.008],accent)
-        for direction in (-1,1):
-            b.curve([(x,y-.011,z+.012*direction) for x,y,z in path],
-                    .003 if direction>0 else .002,'white' if direction>0 else 'gold',6)
+    # A narrow neck emerging from a scooped linen underlayer. A fitted
+    # bodice spans each shoulder. Diagonal tension lines end at the sash.
+    b.lathe((0,0,0),[(shoulder-.041,.066),(shoulder+.008,.054),
+        (shoulder+.059,.046),(z0-.099,.059)],'skin',32)
+    profile=[(-.046,.136,.092),(.041,.132,.091),(.109,.121,.09),
+        (.131,.127,.094),(.156,.134,.096),(.185,.142,.096),
+        (.229,.151,.097),(.265,.163,.093),(.297,.158,.084),
+        (.313,.122,.072),(.323,.082,.063),(.332,.059,.059)]
+    circles=[V(v) for v in profile]
+    rows=[]
+    for k in range((len(profile)-1)*3+1):
+        h,w,d=interpolate(circles,k/3)
+        t=h/.332
+        # Both torsos meet the same arm opening relative to their own
+        # shoulders, despite different distances from sash to clavicle.
+        height=h+max(0.,(h-.13)/.202)*(shoulder-hip-.318)
+        row=[]
+        for j in range(64):
+            a=j*TAU/64
+            u=sin(a);v=cos(a)
+            snug=smooth((h-.102)/.04)*(1-smooth((h-.222)/.069))
+            pull=math.exp(-((abs(u)-.72)/.26)**2)
+            phase=h*137+3.9*u+1.3*sin(6*a+4*t)
+            ripple=(.0064+.0044*pull)*sin(phase)+.0024*sin(2*phase-.9)
+            delta=snug*(.003+ripple*(.43+.54*pull))+.0026*sin(14*a+5*t)*smooth(t)
+            collar=max(0,v)**4*smooth((t-.76)/.23)
+            row.append(((w+delta)*u,-(d+delta)*v,hip+height-.025*collar+.004*pull*cos(a*7)*snug))
+        rows.append(row)
+    b.grid(rows,shade,cap=True)
+    # The facing closes the space between the standing collar and nape.
+    # Cut a shallow V into the linen so the lining follows the crossover.
+    facing=[]
+    for h,w,d in [(-.036,.086,.082),(-.01,.074,.074),(.013,.065,.066),
+                  (.026,.065,.061),(.036,.063,.059),(.038,.06,.056),
+                  (.037,.057,.054),(.031,.05,.047),(.01,.046,.042)]:
+        ring=[]
+        for j in range(48):
+            a=j*TAU/48
+            dip=(.011+.043*smooth((h+.036)/.066))*max(0,cos(a))**3
+            ring.append((w*sin(a),-d*cos(a),shoulder+h-dip))
+        facing.append(ring)
+    b.grid(facing,'ivory',cap=False)
+    # A visible bias-cut bib under the crossing, tucked under both lapels.
+    bib=[]
+    for j in range(9):
+        f=j/8
+        bib.append([(u*(.033+.009*f),-.065-.03*f+.013*u*u+.002*sin(6*u+f*4),
+                     shoulder-.017-.038*f+.03*abs(u)**1.3-.004*u)
+                    for u in (i/6 for i in range(-6,7))])
+    b.grid(bib[::-1],'pearl',closed=False,cap=False)
+    # The left lapel is laid over the right. Sweep a broad, folded strip
+    # around the neck, then narrow it as it disappears under the sash.
+    for s in (-1,1):
+        guides=[(0,.061,.029),(.05,.042,.032),(.067,-.013,.023),(.058,-.066,.009),
+                (.032,-.087,-.014),(0,-.101,-.047),(-.041,-.104,-.078),
+                (-.085,-.09,-.118),(-.119,-.07,-.158),(-.124,-.033,-.206)]
+        if s<0:guides=guides[:6]+[(-.025,-.089,-.068)]
+        path=[V(p) for p in guides]
+        silk=[];trim=[];inner=[];piping=[]
+        steps=5*(len(path)-1)
+        for i in range(steps+1):
+            q=interpolate(path,i/5)
+            front=smooth((i/5-1)/3)
+            inset=smooth((i/5-6.7)/2)
+            q.y-=.005*s*front
+            q.x*=s
+            q.z+=shoulder+.012*(1-smooth((i/5-3)/3))
+            across=V((-s*.62*front,0,1)).normalized()
+            outward=V((s*sin(pi*min(1,i/20)),cos(pi*min(1,i/20)),.02)).normalized()
+            width=(.014+.0054*front)*(1-.75*inset)
+            def seam(u):
+                return q+width*across*u+outward*(.003+.0045*(1-u*u))
+            silk.append([seam(j/3-1) for j in range(7)])
+            trim.append([seam(u) for u in (1.,1.17,1.33)])
+            inner.append([seam(u) for u in (-1.1,-.98)])
+            piping.append(seam(.74)+.001*outward)
+        for band,tone in ((silk,'C45288' if girl else '182866'),(inner,'gold'),(trim,'ivory')):
+            b.grid(band,tone,closed=False,cap=False)
+        b.tube(piping,.00125,'lightgold',5)
     if girl:
         # Paired feather fans flank a phoenix on the back yoke.
         with b.at((0,.107,shoulder-.142),(0,0,pi)):
@@ -233,14 +300,18 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
                 a=gap+(TAU-2*gap)*k/SKIRT_PANELS
                 flare=.112*t+.130*t*t if girl else .076*t+.072*t*t
                 lift=t**2.35*max(0,sin(a-.49) if girl else -sin(a+.41))**2
-                bias=sin(3*a+.7*t)+.68*sin(5*a-1.2*t)
-                wave=12*a+.63*bias+.81*t-.6*lift
-                trough=(.5-.5*cos(wave))**2
-                folds=.021-.044*trough+.009*sin(7*a+.8*t)+.005*cos(19*a+2*t)
-                gathers=.0045*sin(21*a+t)*sin(t*pi)**2
-                fold=(t*.86+.14*smooth(t*4))*folds+gathers
-                # Ease over the upper thighs for lifted-knee gestures.
-                if girl:flare+=.017*sin(t*pi)**2
+                # Bent, unequally spaced flutes. Folds start at pinches
+                # under the belt, split at the hips and relax at the hem.
+                flow=a+.105*t*sin(a*2+.42)+.051*t*sin(a*5+1.7)
+                phase=11*flow+.63*sin(4*a+.4)+.41*cos(3*a-1.65*t)
+                trough=(.5-.5*cos(phase))**2.6
+                fullness=.67+.33*cos(3*a-1.9*t)**2
+                folds=fullness*(.031-.065*trough)+.009*sin(6*a-1.24*t)
+                gathers=.011*sin(23*a+2*sin(phase)+3*t)*sin(t*pi)**2
+                crease=.006*sin(16*a+7*t)*sin(t*pi)
+                fold=smooth(t*5)*(.25+.79*t)*folds+gathers+crease
+                if girl:flare+=.024*sin(t*pi)**2
+                else:flare+=.008*t
                 r=.142+flare+fold-(.014 if lining else 0)
                 d=.103+flare+fold-(.014 if lining else 0)
                 sweep=lift*((.239 if not lining else .154) if girl else -.114)
@@ -255,10 +326,34 @@ def tailoring(b,finish,girl,hip,shoulder,z0):
             b.tube(rows[j],.003 if j==0 else .0014,'gold' if j==0 else 'lightgold',5)
         for edge in (0,-1):
             b.tube([r[edge] for r in rows],.004,'gold',6)
-        for j in range(28):
+        for j in range(SKIRT_PANELS//4):
             a=V(rows[1][j*4]);m=V(rows[2][j*4+2]);d=V(rows[1][j*4+4])
             b.curve([a,m,d],[.002,.005,.002],'lightgold' if j%2==0 else 'gold',5,3)
     finish('Goldwork • embroidered silk train','Hips')
+
+
+def hem_weights(obj,hip,girl):
+    """Let the hem and all its piping lag behind each primary panel.
+    Keep four influences at most, including through the side transition.
+    """
+    if not obj.name.startswith('Goldwork'):return
+    pairs={g.index:obj.vertex_groups.new(name='Hem'+g.name)
+           for g in list(obj.vertex_groups) if g.name.startswith(('Train','Front'))}
+    groups=list(obj.vertex_groups)
+    for v in obj.data.vertices:
+        flex=smooth((hip-v.co.z-(.254 if girl else .101))/(.211 if girl else .104))
+        if flex<=0:continue
+        weights=[]
+        for slot in v.groups:
+            if slot.group in pairs:
+                weights.append((slot.weight*(1-flex),slot.group))
+                weights.append((slot.weight*flex,pairs[slot.group].index))
+            else:weights.append((slot.weight,slot.group))
+        for _,index in weights:groups[index].remove([v.index])
+        keep=sorted(weights,reverse=True)[:4]
+        total=sum(w for w,_ in keep)
+        for w,index in keep:
+            if w>.00001:groups[index].add([v.index],w/total,'REPLACE')
 
 
 def robe_flex(motion,girl,label,p):
@@ -274,12 +369,20 @@ def robe_flex(motion,girl,label,p):
                 # Delay the train through heel lift, after thigh extension.
                 x=max(x,(.825 if girl else .59)+.148*cos(2*p-.62))
             motion[name+side]=(x,y,z)
+            swing={'Run':.089,'Walk':.052,'Cast':.074}.get(label,.023)
+            phase=p+(.78 if side=='.L' else -.78)-s*.34
+            motion['Hem'+name+side]=(s*swing*(.53+.46*sin(2*phase)),swing*.35*cos(phase),swing*.51*sin(phase))
 
 
 DIGITS=('Index','Middle','Ring','Little','Thumb')
 def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
     def sleeve(profile,color,n=24,fold=.03,open=False):
         rows=[]
+        cloth=fold>0 and len(profile)>3
+        if cloth:
+            rings=[V(p) for p in profile]
+            profile=[interpolate(rings,i/3) for i in range((len(rings)-1)*3+1)]
+            if not girl or not open or color!='gossamer':n=36
         for t,r in profile:
             p=V(sh).lerp(V(el),t) if t<=1 else V(el).lerp(V(wr),t-1)
             axis=(V(el)-V(sh)).lerp(V(wr)-V(el),max(0,min(1,3*t-2.5))).normalized()
@@ -289,21 +392,27 @@ def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
             for j in range(n):
                 a=j*TAU/n
                 flute=cos(6*a+1.53*t+.72*sin(a*3))+.41*sin(3*a-t)
-                p1=p+(x*cos(a)+y*sin(a))*r*(1+fold*flute)
-                # Broad water sleeves fall past the arm along the trailing side.
-                if open and girl:
-                    # The lower seam hangs beyond the wrist. Slightly
-                    # unequal folds keep the opening from reading as a hoop.
+                # Compression at the bent elbow runs across the arm. The
+                # lighter gauze carries longer, winding longitudinal folds.
+                pinch=math.exp(-((t-.953-.057*sin(a*2))/.217)**2)
+                roll=sin(34*t+2.5*sin(a+.63*t)+s*.47)
+                cap=smooth((t+.13)/.29)*(1-smooth((t-.35)/.17))
+                load=(.064*cos(14*t+2.3*sin(a*2))+.07*sin(7*a-3*t))*cap
+                bunch=(.104*roll+.044*sin(2*34*t+4*sin(a)))*pinch
+                radial=r*(1+fold*flute+((load+bunch) if cloth else 0))
+                p1=p+(x*cos(a)+y*sin(a))*radial
+                if open and girl and t>.68:
                     drape=smooth((t-.68)/1.22)*(.5+.5*sin(a))**1.64
-                    p1+=V((s*(.015+.02*cos(4*a)),.193+.013*flute,-.253-.023*flute))*drape
+                    wave=sin(9*a-2.2*t+.73*sin(a*3))
+                    p1+=V((s*(.016+.026*wave),.186+.026*flute,-.251-.038*wave))*drape
                 row.append(p1)
             rows.append(row)
         b.grid(rows,color,cap=not open)
         return rows
-    sleeve([(-.32,.016),(-.22,.045),(-.1,.057),(.3,.052),(.6,.058),
+    sleeve([(-.27,.013),(-.18,.031),(-.1,.046),(.3,.052),(.6,.058),
         (.93,.059),(.98,.053),(1.04,.061),(1.11,.062),(1.16,.054),(1.24,.041),(1.31,.036)],
         'jacquard' if girl else 'white',fold=.058)
-    sleeve([(-.32,.017),(-.25,.041),(-.17,.055),(.01,.067),(.32,.071),(.5,.077),(.68,.085),(.724,.086)],
+    sleeve([(-.335,.0006),(-.25,.04),(-.17,.055),(.01,.067),(.32,.071),(.5,.077),(.68,.085),(.724,.086)],
            'violet' if girl else 'blue',open=True)
     sleeve([(.68,.086),(.732,.088)],'gold',open=True)
     sleeve([(.47,.079),(.49,.08)],'lightgold',open=True)
@@ -363,13 +472,18 @@ def sleeves(b,finish,girl,s,end,sh,el,wr,bones):
 def trousers(b,finish,girl,s,end,x,hip,knee):
     shade='pearl' if girl else 'leather'
     start=len(b.v)
-    b.lathe((x,0,0),[(.11,.033,.04),(.21,.046,.05,0,-.008),(.219,.056,.057,0,-.015),
+    leg=[(.11,.033,.04,0,0),(.21,.046,.05,0,-.008),(.219,.056,.057,0,-.015),
         (.221,.069,.07,0,-.013),(.243,.072,.078,0,-.012),(.257,.067,.072,0,-.01),
         (.272,.07,.076,0,-.01),(.296,.065,.069,0,-.012),(.311,.07,.074,0,-.015),
         (knee-.02,.063,.067,0,-.019),(knee,.063,.067,0,-.021),
         (knee+.024,.059,.061,0,-.019),(knee+.083,.056,.058,0,-.014),
         (hip-.061,.048,.058,-.004*s,-.006),(hip-.008,.043,.059,-.017*s,0),
-        (hip+.031,.038,.046,-.022*s,.004)],'jacquard' if girl else 'pants',24)
+        (hip+.031,.038,.046,-.022*s,.004)]
+    if not girl:
+        # Add support rings around alternating loaded and slack areas.
+        leg=[tuple(a+(b-a)*f for a,b in zip(p,q))
+             for p,q in zip(leg,leg[1:]) for f in (0,.333,.667)]+[leg[-1]]
+    b.lathe((x,0,0),leg,'jacquard' if girl else 'pants',24 if girl else 32)
     if not girl:
         # Compressed folds at the boot top, fuller fabric over the knee.
         for j in range(start,len(b.v)):
@@ -377,7 +491,7 @@ def trousers(b,finish,girl,s,end,x,hip,knee):
             a=atan2(v.y+.014,v.x-x)
             d=smooth((v.z-.212)/.046)*(1-smooth((v.z-.36)/.167))
             crease=sin(a*3-v.z*52+.3*cos(a*5))
-            w=d*(.012+.007*sin(a*7+v.z*25)+.009*crease)
+            w=d*(.012+.007*sin(a*7+v.z*25)+.009*crease+.005*sin(103*v.z+2.2*sin(2*a+.3*s)))
             b.v[j]=v+V((w*cos(a),w*sin(a),.014*d*sin(3*a+v.z*19)))
     finish('Leg'+end,'Thigh'+end)
     b.lathe((x,0,0),[(.044,.047,.05),(.061,.054,.06),(.081,.058,.063),(.099,.057,.061,0,-.005),

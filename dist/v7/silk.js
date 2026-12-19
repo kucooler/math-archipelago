@@ -1,5 +1,5 @@
 import {irradiance} from './radiance.js'
-import {filaments} from './filaments.js?v=11'
+import {filaments} from './filaments.js?v=12'
 
 // Feather the light terminator over progressively wider red, green and
 // blue lobes. The sculpted lids share the cheek's normal and diffuse wrap.
@@ -17,7 +17,7 @@ const skin=`
   float scattering=smoothstep(-.55,.81,back);
   float rim=pow(max(0.,1.-abs(dot(normal,eye))),2.45);
   vec3 tint=diffuseColor.rgb;
-  vec3 fill=vec3(.216,.148,.144)+vec3(.064,.089,.151)*max(dot(normal,moon),0.);
+  vec3 fill=vec3(.225,.147,.117)+vec3(.064,.089,.151)*max(dot(normal,moon),0.);
   vec3 broad=fill+wrap*vec3(.871,.798,.772);
   broad+=bounceIrradiance*vec3(.138,.095,.086);
   float flash=max(dot(normal,normalize(keyDir+eye)),0.);
@@ -31,11 +31,15 @@ const skin=`
         +sunward*edge*(.871+.305*helix);
   outgoingLight=tint*(broad+bounce+vec3(.123,.028,.009)*scattering)
               +silk+transmission*(.42+.58*clearSun);
-  outgoingLight*=1.-vec3(.293,.482,.51)*cavity;
+  outgoingLight*=1.-vec3(.39,.61,.68)*cavity;
   outgoingLight*=1.-.082*detail;
   vec2 p=vec2(abs(vRest.x)-.068,vRest.y-browHeight+.053);
   float flush=exp(-dot(p*vec2(30.,45.),p*vec2(30.,45.)))*smoothstep(.066,.121,vRest.z);
-  outgoingLight*=vec3(1.,1.-.16*flush,1.-.111*flush);
+  outgoingLight*=vec3(1.,1.-.125*flush,1.-.071*flush);
+  // A peach bounce from below fades around the jaw and the cheek hollows.
+  float jaw=smoothstep(.064,.12,browHeight-vRest.y);
+  outgoingLight+=tint*vec3(.094,.071,.039)*jaw*smoothstep(-.6,.5,nl);
+  outgoingLight+=vec3(.019,.011,.004)*flush*cheek;
   outgoingLight+=vec3(1.,.53,.216)*rimKey*(.29+1.06*clearSun)*(1.-.49*helix)+vec3(.078,.092,.14)*rim*(1.-side);
 `
 const eyes=`
@@ -48,16 +52,19 @@ const eyes=`
     float amber=smoothstep(.012,.18,enamel.r-enamel.b);
     vec3 horizon=vec3(.127,.172,.232)*pow(reflection,25.);
     outgoingLight=enamel*(.736+.24*smoothstep(-.56,.76,dot(normal,portraitDir)))
-      +vec3(.103,.027,.004)*amber+horizon*.31;
-    outgoingLight+=vec3(1.,.949,.972)*(.43*pow(reflection,278.));
+      +vec3(.088,.023,.004)*amber+horizon*.22;
+    float glint=pow(reflection,205.);
+    outgoingLight+=vec3(1.,.949,.972)*(.23*glint+.18*glint*glint);
+    outgoingLight+=vec3(.034,.038,.043)*pow(reflection,11.)*(1.-enamel.r);
   }
 `
 const striations=`
   vec3 T=normalize(vFlow+vec3(.0001));
-  vec3 fibres=texture2D(comb,vec2(vUv.x,vUv.y*.63)).rgb;
-  float streak=fibres.r-.49;
-  float tilt=(fibres.g-.49)*.257;
-  float variation=.56+fibres.b*1.41;
+  vec4 fibres=texture2D(comb,vec2(vUv.x,vUv.y*.77));
+  float clump=2.*fibres.a-1.;
+  float streak=(fibres.r-.49)*1.13+.18*clump;
+  float tilt=(fibres.g-.49)*.186+.13*clump;
+  float variation=.47+fibres.b*1.62+.13*clump;
   vec3 sky=normalize((viewMatrix*vec4(.51,.78,.36,0.)).xyz);
   float faceLight=smoothstep(-.46,.96,dot(normal,portraitDir));
   float scatter=smoothstep(-.46,.98,dot(normal,lightDir));
@@ -66,33 +73,43 @@ const striations=`
   float sun=dot(T,normalize(eye+lightDir))-.085+.92*tilt;
   vec3 shell=normalize(vSurface);
   float facing=smoothstep(-.11,.81,dot(shell,tangentSun));
-  float mirror=exp(-spec*spec*25.)*(.35+.65*max(dot(normal,sky),0.));
+  float mirror=exp(-spec*spec*34.)*(.31+.69*max(dot(normal,sky),0.));
   float copper=exp(-sun*sun*25.)*scatter;
   float fine=exp(-sun*sun*115.)*scatter;
   float fall=1.-smoothstep(.0,.58,vUv.y);
-  float pigment=1.+streak*1.25+.23*fall;
+  float pigment=max(.32,.92+streak*1.47+.29*fall);
   vec3 root=diffuseColor.rgb*(.43+faceLight*.98+.42*scatter+.12*bounceIrradiance);
-  vec3 reflection=vec3(.077,.076,.092)*mirror+vec3(.482,.267,.139)*copper*(.28+.72*clearSun);
+  vec3 reflection=vec3(.077,.064,.065)*mirror+vec3(.482,.267,.139)*copper*(.28+.72*clearSun);
   vec3 firelight=vec3(1.,.538,.205);
   // Confine direct transmission to the outline of the hair mass. A
   // lock in the middle of the fringe must not acquire a gold border.
   float golden=scatter*(.027+1.21*facing);
   float sideGlow=golden*golden*(.164+.629*edge)
     +sunward*edge*(.054+facing*(1.20+fall*.71));
-  outgoingLight=root*pigment+reflection*variation*(.57+streak)*(.55+.54*facing)
+  outgoingLight=root*pigment+reflection*variation*max(.1,.56+streak)*(.64+.59*facing)
     +firelight*(.25+.94*clearSun)*(sideGlow*(.84+streak+.28*fall)+.149*fine*variation*facing)
     +vec3(1.,.6,.27)*(.014+.51*clearSun)*edge*pow(facing,2.)*(.32+fall*2.1)
-    +vec3(.063,.067,.096)*pow(max(dot(shell,sky),0.),3.)*mirror*variation
-    +vec3(.057,.079,.14)*edge*(1.-smoothstep(.16,.85,dot(shell,eye)))*(1.-side);
+    +vec3(.059,.049,.052)*pow(max(dot(shell,sky),0.),3.)*mirror*variation
+    +vec3(.05,.067,.103)*edge*(1.-smoothstep(.16,.85,dot(shell,eye)))*(1.-side);
 `
 const fabric=`
   float embroidery=smoothstep(.055,.32,diffuseColor.r-diffuseColor.b);
   vec3 thread=vec3(1.,.762,.32);
-  float sparkle=pow(max(0.,dot(normal,normalize(eye+portraitDir))),27.);
-  float warp=pow(max(0.,dot(normal,normalize(eye+lightDir))),8.);
-  outgoingLight=outgoingLight*.854+diffuseColor.rgb*.114;
-  outgoingLight+=embroidery*thread*(.052+.94*sparkle+.62*warp);
-  outgoingLight+=edge*vec3(1.,.76,.59)*(.082+1.45*side);
+  // The gold yarn is raised slightly above the damask. Use neighbouring
+  // fragment heights to pick up edges in the same filtered atlas sample.
+  float loft=dot(diffuseColor.rgb,vec3(.45,.43,.12))*embroidery;
+  vec3 relief=normalize(normal-vec3(dFdx(loft),dFdy(loft),0.)*.78);
+  float sparkle=pow(max(0.,dot(relief,normalize(eye+portraitDir))),27.);
+  float warp=pow(max(0.,dot(relief,normalize(eye+lightDir))),8.);
+  // Grazing light runs across the weave, not across the entire panel.
+  float grazing=1.-abs(dot(normal,eye));
+  float nap=pow(max(0.,grazing),1.7)*smoothstep(-.26,.8,dot(normal,portraitDir));
+  vec3 yarn=sqrt(max(diffuseColor.rgb,vec3(.001)));
+  float roll=smoothstep(-.44,.89,dot(normal,portraitDir));
+  outgoingLight=outgoingLight*(.67+.22*roll)+diffuseColor.rgb*.082;
+  outgoingLight+=yarn*(.22*nap+.098*pow(roll,7.));
+  outgoingLight+=embroidery*thread*(.064+.87*sparkle+.55*warp);
+  outgoingLight+=edge*vec3(1.,.76,.59)*(.054+.73*side);
 `
 export function shade(mat,girl,lighting){
   const name=mat.name
@@ -173,7 +190,7 @@ export function shade(mat,girl,lighting){
         float line=vRest.y-browHeight+.228*abs(vRest.x)+.007*sin(vRest.x*94.);
         float fringe=smoothstep(-.021,.094,line);
         float temple=smoothstep(.066,.173,abs(vRest.x));
-        outgoingLight*=1.-vec3(.209,.279,.352)*min(1.,fringe+.27*temple);
+        outgoingLight*=1.-vec3(.143,.208,.261)*min(1.,fringe+.27*temple);
       `:''}
       ${tint?`
         float coloured=1.-smoothstep(.045,.33,diffuseColor.r-diffuseColor.b);
@@ -181,7 +198,7 @@ export function shade(mat,girl,lighting){
       `:''}
       float fire=smoothstep(.15,1.,dot(normal,lightDir));
       float gloss=pow(max(dot(normal,normalize(eye+lightDir)),.0),18.);
-      outgoingLight+=(edge*fire*1.7+.056*fire+.195*gloss)*vec3(1.,.52,.18)*(.13+.87*clearSun)*${face?'.119':hair?'.015':'1.'};
+      outgoingLight+=(edge*fire*1.46+.046*fire+.18*gloss)*vec3(1.,.52,.18)*(.13+.87*clearSun)*${face?'.119':hair?'.015':mat.map?'.52':'1.'};
       // Preserve a low floor for readability in the unlit inner sanctuary.
       vec3 exposed=vec3(.593+.121*clearSun+.173*firstMoment.a)+.171*bounceIrradiance;
       outgoingLight*=exposed;

@@ -1,12 +1,12 @@
-import {simplifyPasses} from './shadows.js?v=11'
+import {simplifyPasses} from './shadows.js?v=12'
 import {actorLight} from './radiance.js'
-import {expression} from './expression.js?v=11'
-import {inertia} from './inertia.js?v=11'
-import {wings} from "./aura.js?v=11"
+import {expression} from './expression.js?v=12'
+import {inertia} from './inertia.js?v=12'
+import {wings} from "./aura.js?v=12"
 import * as T from '../three.min.js'
 import {performer} from '../stage.js'
-import {relic} from './relics.js?v=11'
-import {shade} from './silk.js?v=11'
+import {relic} from './relics.js?v=12'
+import {shade} from './silk.js?v=12'
 import {gait,turn,escort} from '../movement.js'
 import {step,canWalk} from './path.js'
 

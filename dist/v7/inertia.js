@@ -46,6 +46,8 @@ export function inertia(body,player,girl){
   const pony=['Ponytail','Plume1','Plume2','Plume3'].map(node)
   const nape=node('Nape'),head=node('Head')
   const layers=['R','L'].map((end,i)=>({
+    tail:node('HemTrain'+end),hem:node('HemFront'+end),
+    edge:new Spring(12.4+i,.64),roll:new Spring(15+i,.69),
     sign:i*2-1,fringe:node('Sweep'+end),back:node('Train'+end),front:node('Front'+end),
     pendant:node('Pendant'+end),tassel:node('Tassel'+end),lock:node('Temple'+end),
     cloth:['Silk','Ribbon'].map(k=>[0,1,2].map(j=>node(k+j+end)))
@@ -117,6 +119,12 @@ export function inertia(body,player,girl){
       const sway=.044*bend+.015*wind
       a.front(-.012*abs(step),sway,s*(drag+.01*sweep))
       a.back(drag+.018*step,sway,s*(drag+.012*sweep))
+      // The weighted border follows the upper panel with a delay. Side
+      // bias follows the turn, while gravity returns the hem after stopping.
+      const cross=a.edge.step(.058*wind-.119*twist+.06*sweep,dt)
+      const roll=a.roll.step(.089*brakeLag-.043*vertical+.052*step+.018*eddy,dt)
+      a.tail(.068*pace+roll,.64*cross,cross+s*.022*pace)
+      a.hem(-.012*pace-.48*roll,.4*cross,.61*cross+s*.009*pace)
       a.tassel(.115*brakeLag+.051*step,.074*bend,.086*twist+.044*sweep)
       a.pendant(.074*brakeLag+.04*step,.079*bend,.106*twist+.025*sweep)
       a.lock(.061*pace+.084*brakeLag,.039*wind,.09*twist+.024*step)

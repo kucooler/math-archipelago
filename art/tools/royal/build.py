@@ -1,4 +1,4 @@
-"""Rebuild both V11 royal characters with Blender 4.5 in background mode."""
+"""Rebuild both V12 royal characters with Blender 4.5 in background mode."""
 import sys
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]
@@ -70,6 +70,8 @@ def build_student(girl):
         trousers(b,finish,girl,s,end,x,hip,knee)
         for role,y in [('Front',-.045),('Train',.045)]:
             bones[role+end]=((x,y,hip),(x,y,hip-.2),'Hips')
+            h=hip-(.3 if girl else .135)
+            bones['Hem'+role+end]=((x,y,h),(x,y,h-.115),role+end)
 
     b.col=collection('07 · Floating silk')
     streamers(b,finish,girl,hip,shoulder,z0,bones)
@@ -88,6 +90,7 @@ def build_student(girl):
     for obj,label in bound.items():
         obj.vertex_groups.new(name=label).add(range(len(obj.data.vertices)),1,'REPLACE')
         tailor_weights(obj,label,hip,knee,bones,girl)
+        hem_weights(obj,hip,girl)
         articulate(obj,label,bones)
         comb(obj,label,z0)
         weave_uvs(obj,girl,hip,shoulder)

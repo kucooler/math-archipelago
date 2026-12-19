@@ -23,7 +23,7 @@ async function assets(lite=false){
     length+=raw.length
     data[name]=await new T.GLTFLoader().parseAsync(new Uint8Array(raw).buffer,'')
     const model=data[name]
-    let bones=0,maps=0,meshes=0
+    let bones=0,maps=0,meshes=0,triangles=0
     const expressions=new Set()
     model.scene.traverse(o=>{
       if(o.isBone)bones++
@@ -49,16 +49,18 @@ async function assets(lite=false){
         assert.ok(max-min>.12,'light path lengths must vary across skin')
       }
       for(const key in o.morphTargetDictionary)expressions.add(key)
-      if(!name.startsWith('Prince'))setTriangles+=o.geometry.index.count/3
+      triangles+=o.geometry.index.count/3
       meshes++
       assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
     })
+    if(!name.startsWith('Prince'))setTriangles+=triangles
     if(name.startsWith('Prince')){
+      assert.ok(triangles<=(name==='Prince'?210000:258000),name+' triangle budget')
       assert.equal(model.animations.length,11)
       assert.ok(model.animations.some(a=>a.name==="Welcome"&&a.duration>2))
-      assert.ok(meshes<=20&&bones>=(name==="Prince"?62:70)&&maps>=2)
+      assert.ok(meshes<=20&&bones>=(name==="Prince"?66:74)&&maps>=2)
       assert.equal(expressions.size,41)
-      const required=['SweepL','SweepR','Nape','TrainL','Silk2R']
+      const required=['SweepL','SweepR','Nape','TrainL','Silk2R','HemFrontL','HemFrontR','HemTrainL','HemTrainR']
       if(name==='Princess')required.push('Ponytail','Plume1','Plume2','Plume3')
       for(const bone of required)assert.ok(model.scene.getObjectByName(bone)?.isBone,bone)
     }else if(name==='Yaochi'){
@@ -317,7 +319,7 @@ test('turn, acceleration and braking affect secondary joints without cumulative 
   const {inertia}=await import('../dist/v7/inertia.js')
   const {scene:body}=await new T.GLTFLoader().parseAsync(new Uint8Array(read('Princess.glb')).buffer,'')
   const player={speed:0,stride:0},motion=inertia(body,player,true)
-  const keys=['Nape','SweepL','Plume1','Plume3','FrontR','TrainL','Silk2L','Ribbon2R']
+  const keys=['Nape','SweepL','Plume1','Plume3','FrontR','TrainL','Silk2L','Ribbon2R','HemFrontL','HemTrainR']
   const joints=keys.map(key=>body.getObjectByName(key))
   const bind=joints.map(j=>j.quaternion.clone().normalize())
   function advance(speed,n,turn=0){
@@ -362,6 +364,23 @@ test('the depth and reflection passes use a smaller index, leaving the main pass
   assert.equal(geometry.index,main)
 })
 
+test('folded triangles in the proxy keep one copy per winding and restore the portrait',async()=>{
+  const {clusteredIndex,simplifyPasses}=await import('../dist/v7/shadows.js')
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute([0,0,0, 0,1,0, 1,0,0, .001,.001,0],3))
+  g.setIndex(Array.from({length:150},()=>[0,1,2,1,2,3,2,0,1,2,1,0,0,2,3]).flat())
+  const main=g.index
+  assert.deepEqual([...clusteredIndex(g,.023).array],[0,1,2,0,2,1])
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({name:'Apricot'}))
+  mesh.morphTargetDictionary={Smile:0}
+  mesh.castShadow=true
+  simplifyPasses(mesh,true)
+  mesh.onBeforeRender(null,null,{userData:{jadeReflection:true}})
+  assert.equal(g.index.count,6)
+  mesh.onAfterRender()
+  assert.equal(g.index,main)
+})
+
 test('optics resize with the drawing buffer, switch precision and restore the previous target',async()=>{
   const {lens}=await import('../dist/v7/lens.js')
   for(const [lite,supported] of [[true,true],[false,false],[false,true]]){
@@ -404,14 +423,14 @@ test('optics resize with the drawing buffer, switch precision and restore the pr
   }
 })
 
-test('the hair atlas is shared and mipmapped, with independent pigment, tilt and sheen',async()=>{
+test('the hair atlas is shared and mipmapped, with independent pigment, tilt, sheen and clump variation',async()=>{
   const {filaments}=await import('../dist/v7/filaments.js')
   const atlas=filaments()
   assert.equal(atlas,filaments())
   assert.equal(atlas.generateMipmaps,true)
   assert.equal(atlas.minFilter,T.LinearMipmapLinearFilter)
   const data=atlas.image.data
-  for(let c=0;c<3;c++){
+  for(let c=0;c<4;c++){
     const values=new Set()
     for(let i=c;i<data.length;i+=4)values.add(data[i])
     assert.ok(values.size>100)

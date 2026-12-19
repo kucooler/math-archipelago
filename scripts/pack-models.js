@@ -116,7 +116,8 @@ async function pack(doc,name,path,sourceSize){
       const dye=p.getAttribute('COLOR_0')
       if(!dye)continue
       const label=p.getMaterial().getName()
-      const amount=label==='Iris Enamel'?.21:label==='Expression'?.23:label==='Hair Ink'?.87:label==='Apricot'?.44:.69
+      const amount=label==='Iris Enamel'?.21:label==='Expression'?.23:label==='Hair Ink'?.87:label==='Apricot'?.44:
+        /^(Brocade|Satin|Jacquard|Blue|Violet)$/.test(label)?.88:.69
       rigid.push({p:p.getAttribute('POSITION').getArray(),n:p.getAttribute('NORMAL').getArray(),index:p.getIndices().getArray(),
         rgba:dye.getArray(),channels:dye.getElementSize(),amount})
     }
@@ -137,6 +138,11 @@ async function pack(doc,name,path,sourceSize){
         p.setAttribute('COLOR_0',make('VEC4',bytes,true))
       }else if(dye.getArray() instanceof Uint16Array){
         dye.setArray(Uint8Array.from(dye.getArray(),v=>Math.round(v/257)))
+      }else if(dye.getArray() instanceof Float32Array){
+        // Blender exports linear vertex colours as floats. A 12-bit
+        // step remains below a display code for even the dark iris tones.
+        const channels=dye.getArray()
+        for(let i=0;i<channels.length;i++)channels[i]=Math.round(channels[i]*4096)/4096
       }
     }
   }

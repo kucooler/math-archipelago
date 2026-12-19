@@ -460,6 +460,9 @@ function peaks(scene,env,reduced){
     for(const [name,attribute] of Object.entries(geo.attributes))g.setAttribute(name,attribute)
     g.setIndex(index)
     const mesh=new T.Mesh(g,mat)
+    // At tablet reflection resolution the remote ridges blend into the
+    // cloud shelves. Keep the dome and moving clouds in the reflection.
+    mesh.userData.skipReflection=reduced
     mesh.renderOrder=-28.5+i*2
     scene.add(mesh)
   }

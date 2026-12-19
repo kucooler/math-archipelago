@@ -1,4 +1,4 @@
-"""Celestial court hairstyles for the V11 character rigs.
+"""Celestial court hairstyles for the V12 character rigs.
 
 Guide points are (x, y, z, half width) in millimetres in the unscaled
 portrait frame, facing -Y. Lofts carry continuous root-to-tip UVs along
@@ -77,12 +77,18 @@ class Hair:
                 height=min(1.,max(0.,(q.z+.129)/.161))
                 q.z+=.024*height*outer**2
                 q.x*=1.-.052*outer**2
-        pigment_base=(36,23,20) if not self.girl else (27,21,29)
+        pigment_base=(42,27,21) if not self.girl else (27,21,29)
         inclination=(self.rng.random()-.5)*.47
         tint=self.rng.uniform(.88,1.11)*tone
         # Deep ridges stay dark across camera angles. The broader key band
         # is deliberately weak so the dynamic specular response can move.
         bands=[self.rng.uniform(.88,1.095) for _ in range(n)]
+        # Use a tapered ribbon for very fine flyaways. Its normal rolls
+        # with the guide. Keep elliptical lofts on all the larger clumps.
+        ribbon=n==4 and not filaments
+        if ribbon:
+            n=2
+            inclination=.72*sin(phase)
         for i,q in enumerate(path):
             d=(path[min(i+1,steps)]-path[max(0,i-1)]).normalized()
             t=i/steps
@@ -106,17 +112,24 @@ class Hair:
                 # Rake broad lofts into finer sheets toward their tips.
                 if n>8:
                     ripple+=t*.062*cos(angle*3+phase+2*t)
-                    ripple-=.097*max(0,sin(angle*4+phase+.5*t))**4
+                    ripple-=.116*max(0,sin(angle*4+phase+.67*t))**4
+                    ripple+=.037*cos(angle*5+phase+.93*t)
                 delta=(across*cos(a)+top*(depth*sin(a)))*(r*(1+ripple))
-                row.append(q+delta)
+                if ribbon:
+                    delta*=.83
+                # A broken edge in the outer loft gives neighbouring
+                # fibres different tip lengths without separating the roots.
+                split=max(0,t-.56)**2
+                reach=r*split*(.96*sin(angle*4+phase)+.64*cos(angle*3))
+                row.append(q+delta+d*reach)
                 radial=max(-.3,facing.dot(delta.normalized()))
                 gain=(.66+.37*radial+.29*t)*tint*(1+ripple*1.9)*bands[j]
                 band=exp(-((t-.37-.093*sin(phase)-.134*cos(angle))/.14)**2)
                 rgb=tuple(c+band*a for c,a in zip(pigment_base,(8,5,4)))
                 self.colors.append(pigment(rgb,gain))
-                uv.append((j/n,t))
+                uv.append((j/n if not ribbon else .98*phase/TAU+.0022*j,t))
             rows.append(row)
-        self.b.grid(rows,INK,cap=False)
+        self.b.grid(rows,INK,closed=not ribbon,cap=False)
         self.uv.extend(uv)
         # Fine stitches follow a ridge a hair's breadth above the loft.
         # Quads taper to both ends and share the exact parent UV direction.
@@ -127,25 +140,26 @@ class Hair:
             j=(ridge+offset)%n
             st=self.rng.randint(1,max(1,steps//6))
             end=steps-self.rng.randint(1,max(1,steps//9))
-            amplitude=self.rng.uniform(.00036,.00095)
+            amplitude=self.rng.uniform(.00033,.00079)
             bright=strand%3!=1
             tone=(69,43,30) if bright and not self.girl else (55,41,47) if bright else (11,8,12)
             strips=[]
             for i in range(st,end+1):
                 section=rows[i]
-                p=section[j]
+                weave=.5+.42*sin(phase+3*i/steps+strand)
+                p=section[j].lerp(section[(j+1)%n],weave)
                 v=i/steps
                 side=(section[(j+1)%n]-section[j-1]).normalized()
                 # Detach a few strands toward the tip, using the existing
                 # two-vertex strips so no extra draw or alpha pass is needed.
                 wisp=(strand==0 or strand==3) and n>=8
                 arch=max(0,sin(pi*(i-st)/(end-st)))
-                drift=(.002+.004*abs(sin(phase+j)))*arch**1.4 if wisp else 0.
-                lift=(p-path[i]).normalized()*(.00038+drift)
+                drift=(.002+.005*abs(sin(phase+j)))*arch**1.4 if wisp else .00027*arch
+                lift=(p-path[i]).normalized()*(.00048+drift)
                 lift+=side*(drift*sin(4*v+phase))
                 w=min(amplitude,(p-path[i]).length*.12)*sin(pi*(i-st+.01)/(end-st+.02))**.67
                 strips.append([p+lift-side*w,p+lift+side*w])
-                col=pigment(tone,.72+.28*sin(v*pi))
+                col=pigment(tone,.74+.31*sin(v*pi))
                 self.colors.extend([col,col])
                 self.uv.extend([((j-.04)/n,v),((j+.04)/n,v)])
             self.b.grid(strips,INK,closed=False,cap=False)
@@ -214,6 +228,40 @@ class Hair:
             local=matrix.inverted()
             for i,p in enumerate(self.b.v):
                 x,y,z=local@V(p)
+                # Shape the whole groom in the portrait's local frame so
+                # wisps, ribbons and their underlying volumes move together.
+                front=exp(-((y+.175)/.128)**2)
+                if self.girl:
+                    # Widen the part on her right, leave a longer cheek curl
+                    # on the opposite side, tuck its ends behind the earring.
+                    side=exp(-((abs(x)-.162)/.055)**2-((z+.06)/.116)**2)
+                    x+=(.023 if x>0 else -.009)*front*side
+                    y+=.041*front*side*(1 if x>0 else .19)
+                    z+=.018*front*side*(-1 if x>0 else .72)
+                    u=exp(-((x+.052)/.082)**2-((z-.137)/.071)**2)
+                    z+=front*(.019*u-.013*exp(-((x-.097)/.061)**2))
+                    x+=front*.015*u
+                else:
+                    # Lower the crown-facing crest. Sweep the mass toward
+                    # his right ear in two unequal waves, away from the jade.
+                    crest=exp(-((x+.035)/.192)**2-((z-.238)/.111)**2)
+                    z-=.044*front*crest
+                    x-=.038*front*crest
+                    bank=exp(-((abs(x)-.189)/.068)**2-((z-.073)/.118)**2)
+                    x+=(-.023 if x<0 else .004)*bank
+                    z-=.023*bank*(.69-.31*sin(39*y+14*x))
+                    y+=.017*front*crest
+                    # Keep two slim downward tips over the brow line.
+                    dip=exp(-((x-.047)/.024)**2-((z-.061)/.051)**2)
+                    z-=.019*front*dip
+                    # Let the fringe fall diagonally from the jade to the
+                    # temple and expose more of the far eyebrow.
+                    arc=front*exp(-((z-.109)/.09)**2-((x+.025)/.158)**2)
+                    z+=.177*x*arc
+                    x+=.023*arc
+                    if x>.068 and y<-.146 and -.01<z<.095:
+                        z+=.016*exp(-((x-.106)/.033)**2-((z-.043)/.035)**2)
+                self.b.v[i]=tuple(matrix@V((x,y,z)))
                 if y>-.08 or z<-.035 or z>.12:continue
                 u=(abs(x)-.081)/.073
                 v=(z-.027)/.055
@@ -318,7 +366,7 @@ def prince(h):
         [(53,-107,185,34),(134,-142,149,47),(179,-112,94,42),(199,-117,50,23),(239,-92,36,9),(248,-62,56,.36)],
         [(47,-42,184,37),(119,-85,195,42),(188,-81,163,36),(221,-61,158,20),(241,-33,187,.35)],
         [(52,-87,172,39),(12,-155,115,56),(-62,-183,82,41),(-107,-165,68,21),(-144,-129,86,.29)],
-        [(45,-82,205,35),(-52,-120,164,66),(-121,-137,97,63),(-162,-140,47,29),(-152,-138,10,.4)],
+        [(45,-82,205,35),(-52,-120,164,61),(-121,-137,97,53),(-162,-139,53,24),(-172,-119,9,.4)],
         [(12,-66,201,24),(-59,-107,167,53),(-139,-123,79,58),(-204,-98,39,31),(-244,-91,49,12),(-254,-74,76,.27)],
         [(56,-98,195,25),(24,-158,148,48),(-39,-199,104,48),(-97,-195,104,30),(-149,-169,72,.5)],
         [(61,-112,181,21),(8,-166,166,35),(-55,-191,143,47),(-141,-149,88,33),(-181,-115,59,19),(-216,-89,76,.3)],
@@ -341,9 +389,9 @@ def prince(h):
         h.lock(strand,.6,8,4,1.21,1)
         h.wisps(strand,1,9)
     for j in range(8):
-        strand=[(63,-121,164+j*3,6),(35,-188,128+j*5,11),
-                (-47,-222,62+j*12,8),(-117,-194,82+j*6,4),
-                (-137-j*4,-159,63+j*9,.2)]
+        strand=[(63,-121,164+j*3,6),(53-14*j,-188,115+j*10,8),
+                (17-27*j,-221,61+j*14,7),(-28-36*j,-193,49+j*15,3),
+                (-46-j*42,-157,56+j*20,.2)]
         if j>3:
             strand=[(-19,-147,171,4),(18,-170,208+j*3,7),(69,-160,249-j*3,6),
                 (114,-133,242+j*3,3),(127,-107,266+j*4,.31)]
@@ -539,12 +587,45 @@ def air_layers(h):
                 h.lock(strand,.62,10,4,1.18,3)
                 h.halo(strand,22)
 
+def parting(h):
+    """Fine S curves leave the leading edge in small, unequal families."""
+    if h.girl:
+        arcs=[
+            [(-24,-170,125,4),(-53,-218,146,10),(-121,-213,98,9),
+             (-146,-196,18,6),(-133,-182,-32,2),(-103,-179,-53,.18)],
+            [(-28,-166,109,4),(-3,-227,145,8),(64,-229,129,8),
+             (120,-201,79,6),(179,-142,75,3),(212,-118,103,.2)],
+            [(18,-166,118,4),(44,-208,103,5),(71,-212,76,3),
+             (96,-193,53,1),(130,-160,53,.15)],
+            [(166,-101,87,4),(180,-144,43,7),(151,-154,-36,4),
+             (177,-136,-109,2),(178,-171,-146,1),(152,-182,-157,.17)]
+        ]
+    else:
+        arcs=[
+            [(68,-157,151,11),(19,-228,125,18),(-57,-249,89,15),
+             (-126,-222,85,11),(-177,-184,106,4),(-203,-167,140,.21)],
+            [(54,-148,124,9),(59,-224,93,13),(33,-241,58,8),
+             (2,-243,35,5),(-37,-216,39,.18)],
+            [(81,-164,154,11),(106,-198,114,13),(92,-211,63,9),
+             (64,-205,35,4),(45,-194,31,.21)],
+            [(-24,-170,116,7),(-90,-228,102,12),(-142,-198,76,8),
+             (-184,-168,42,5),(-225,-141,52,2),(-248,-129,74,.18)],
+            [(93,-83,175,4),(138,-145,193,9),(190,-124,168,7),
+             (227,-108,175,3),(246,-86,205,.17)]
+        ]
+    for i,arc in enumerate(arcs):
+        h.lock(arc,.51,9,5,1.16,3,normal=(0,-1,.18))
+        h.halo(arc,8+i%3*2,5)
+        h.feather(arc,3,10)
+
+
 def coiffe(b,finish,girl):
     h=Hair(b,girl)
     if girl:
         princess(h)
         edge_locks(h)
         air_layers(h)
+        parting(h)
         h.bind(finish,'Aurora • gathered locks','Head')
         ponytail(h)
         h.bind(finish,'Ponytail • drifting silk','Ponytail')
@@ -552,6 +633,7 @@ def coiffe(b,finish,girl):
         prince(h)
         edge_locks(h)
         air_layers(h)
+        parting(h)
         h.bind(finish,'Zephyr • swept layers','Head')
 
 
@@ -693,7 +775,7 @@ def filigree(b,points,radii,color='gold',detail=3):
 def guan(b):
     # The small topknot is enclosed by an openwork guan. Bent gilt fins
     # curl over the hair, and a transverse hairpin supports the crown.
-    with b.at((-.033,.048,.016),(.012,-.067,-.032)):
+    with b.at((-.05,.005,.024),(.092,-.108,-.071)):
         b.ball((0,.005,.246),(.102,.094,.098),'14121F',20)
         for i in range(7):
             a=(i-3)*.0275
