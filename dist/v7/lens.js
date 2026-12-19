@@ -98,14 +98,29 @@ const develop=`
       float square=dot(delta,delta);
       vec4 sky=texture2D(farGlow,sun.xy);
       float visibility=sky.a*smoothstep(.44,.952,light(sky.rgb));
-      float haze=.132*exp(-20.*square)+.222*exp(-117.*square);
-      c+=vec3(1.,.538,.217)*sun.z*visibility*haze;
+      float haze=.113*exp(-20.*square)+.222*exp(-117.*square);
+      // Integrate the downsampled sky-visibility mask toward the sun.
+      // Foliage, hair and the eaves break the rays. No extra render pass.
+      #ifndef COMPACT
+        if(square<.24&&visibility>.02){
+          vec2 ray=(sun.xy-st)*.088;
+          float scatter=0.;
+          for(int k=1;k<=8;k++){
+            float openSky=texture2D(farGlow,st+float(k)*ray).a;
+            scatter+=openSky*(1.-float(k)*.074);
+          }
+          haze+=.025*scatter*(1.-smoothstep(.021,.24,square));
+        }
+      #endif
+      c+=vec3(1.,.565,.239)*sun.z*visibility*haze;
     }
     vec2 radial=st-.5;
     float falloff=1.-.27*dot(radial,radial);
     c*=vec3(1.029,1.006,1.014)*falloff;
     c=shoulder(max(vec3(0.),c-.004));
-    c=mix(vec3(light(c)),c,1.05);
+    // Gentle toe and cool shadow tint under the warm key.
+    c*=mix(vec3(.75,.82,.952),vec3(1.033,1.024,1.02),smoothstep(.008,.26,light(c)));
+    c=mix(vec3(light(c)),c,1.062);
     c+=vec3(.002,.002,.005)*(1.-smoothstep(.0,.27,light(c)));
     gl_FragColor=vec4(max(vec3(0.),c),1.);
     #include <colorspace_fragment>

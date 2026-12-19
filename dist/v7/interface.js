@@ -1,6 +1,6 @@
 import {poses} from '../stage.js'
 import {people} from '../learning.js'
-import {silk} from './royals.js?v=10'
+import {silk} from './royals.js?v=11'
 import {controls} from './controls.js'
 import {constellation} from './family.js'
 

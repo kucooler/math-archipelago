@@ -1,4 +1,4 @@
-"""Celestial court hairstyles for the V10 character rigs.
+"""Celestial court hairstyles for the V11 character rigs.
 
 Guide points are (x, y, z, half width) in millimetres in the unscaled
 portrait frame, facing -Y. Lofts carry continuous root-to-tip UVs along
@@ -56,7 +56,28 @@ class Hair:
         rows=[]
         uv=[]
         phase=self.rng.random()*TAU
-        pigment_base=(41,26,23) if not self.girl else (29,22,30)
+        # Lift the body of a lock off the scalp while pinning the root.
+        # Keep adjacent lofts at slightly different heights and stagger the
+        # bending plane, including a small overshoot past the curl.
+        if max(radii)>.013:
+            for i,q in enumerate(path):
+                t=i/steps
+                normal_out=(q-V((0,.026,.023))).normalized()
+                side=normal_out.cross(V((0,0,1)))
+                arc=max(0,sin(pi*t))**.8
+                free=min(1,max(0,(abs(q.x)+.5*q.y-.067)/.112))
+                height=(.005+.010*free)*(.94+.58*sin(phase+t*3))
+                if q.x>.29:height*=1.65
+                path[i]=q+normal_out*(arc*height)+side*(.008*t*t*sin(phase+4*t))
+        # Turn the silhouette up into airy tips instead of a stack of
+        # parallel horizontal curls. Move the companion strands with it.
+        if not self.girl:
+            for q in path:
+                outer=min(1.,max(0.,(abs(q.x)-.172)/.105))
+                height=min(1.,max(0.,(q.z+.129)/.161))
+                q.z+=.024*height*outer**2
+                q.x*=1.-.052*outer**2
+        pigment_base=(36,23,20) if not self.girl else (27,21,29)
         inclination=(self.rng.random()-.5)*.47
         tint=self.rng.uniform(.88,1.11)*tone
         # Deep ridges stay dark across camera angles. The broader key band
@@ -72,7 +93,10 @@ class Hair:
             else:
                 across=(across-d*d.dot(across)).normalized()
             top=d.cross(across)
-            r=max(.00023,interpolate(radii,i/k))
+            r=max(.00019,interpolate(radii,i/k))
+            if n>6:
+                taper=max(0,(t-.58)/.42)
+                r*=1.-.41*taper**1.5
             facing=(q-V((0,.025,.028))).normalized()
             row=[]
             for j in range(n):
@@ -112,7 +136,13 @@ class Hair:
                 p=section[j]
                 v=i/steps
                 side=(section[(j+1)%n]-section[j-1]).normalized()
-                lift=(p-path[i]).normalized()*.00038
+                # Detach a few strands toward the tip, using the existing
+                # two-vertex strips so no extra draw or alpha pass is needed.
+                wisp=(strand==0 or strand==3) and n>=8
+                arch=max(0,sin(pi*(i-st)/(end-st)))
+                drift=(.002+.004*abs(sin(phase+j)))*arch**1.4 if wisp else 0.
+                lift=(p-path[i]).normalized()*(.00038+drift)
+                lift+=side*(drift*sin(4*v+phase))
                 w=min(amplitude,(p-path[i]).length*.12)*sin(pi*(i-st+.01)/(end-st+.02))**.67
                 strips.append([p+lift-side*w,p+lift+side*w])
                 col=pigment(tone,.72+.28*sin(v*pi))
@@ -154,6 +184,27 @@ class Hair:
                 points.append((x,y,z,(.39+(.8+j*.23)*arc)*(1-t**4)+.18))
             self.lock(points,.78,4,3,1.+j*.09,0)
 
+    def halo(self,guide,spread,count=7):
+        """Fine offset tufts share one curl but have staggered tip lengths."""
+        # Phase offsets are stable across exports.
+        centers=[V(q[:3]) for q in guide]
+        radii=[q[3] for q in guide]
+        length=len(centers)-1
+        for j in range(count):
+            strand=[]
+            a=j*2.4
+            fraction=.8+.22*abs(sin(j*5.31))
+            width=1.05+1.55*abs(cos(j*1.37))
+            for i in range(length+1):
+                u=i/length
+                phase=a+1.1*u
+                q=interpolate(centers,i*fraction)
+                r=interpolate(radii,i*fraction)
+                amp=spread*(u**.65)*(.58+.42*abs(sin(j)))+.34*r
+                q+=V((cos(phase)*.74,sin(phase)*.86,cos(phase+.6)*.83))*amp
+                strand.append((*q,.17+width*(1-u**1.7)))
+            self.lock(strand,.69,4,3,1.17+.13*sin(j),0)
+
     def bind(self,finish,title,bone):
         if bone=='Head':
             # Leave a soft arch of clearance for the highest brow poses.
@@ -169,9 +220,9 @@ class Hair:
                 radius=(u*u+v*v)**.5
                 if radius>=1.38:continue
                 influence=min(1.,(-y-.08)/.025)
-                if not self.girl and y<-.206 and z<.074:influence*=.43+.57*min(1,abs(x)/.133)
+                if y<-.191 and z<.089:influence*=.22+.69*min(1,abs(x)/.133)
                 eased=max(.0,1.38-radius)
-                target=radius+.565*eased*eased/(eased+.112)
+                target=radius+.475*eased*eased/(eased+.181)
                 if radius>.001:
                     scale=(target/radius-1)*influence
                     x+=(.073 if x>0 else -.073)*u*scale
@@ -325,7 +376,7 @@ def prince(h):
         [(104,-88,172,6),(161,-131,155,14),(214,-131,106,15),(241,-103,92,8),(271,-61,119,.37)],
         [(124,-82,153,11),(189,-92,124,17),(227,-99,64,12),(263,-73,51,5),(277,-41,80,.29)],
         [(46,-117,176,7),(61,-173,211,18),(102,-156,247,12),(123,-104,278,5),(113,-77,306,.23)],
-        [(-39,-118,191,9),(-96,-145,184,15),(-177,-152,153,18),(-236,-129,150,10),(-274,-92,182,.26)]
+        [(-39,-118,191,9),(-96,-145,184,15),(-177,-152,152,16),(-232,-141,164,7),(-252,-123,207,.26)]
     ]:
         h.lock(guide,.38,9,5,1.15,2,normal=(0,-1,.2))
         h.feather(guide,3,18)
@@ -377,7 +428,7 @@ def edge_locks(h):
         # continuous arch of the hairline across the shorter brow.
         for guide in [
             [(92,-176,127,7),(73,-222,91,13),(46,-235,53,9),
-             (9,-233,17,4),(-27,-213,3,.18)],
+             (9,-233,35,4),(-26,-213,33,.18)],
             [(94,-183,121,4),(97,-217,89,13),(83,-236,54,7),
              (56,-221,37,4),(25,-204,25,.26)],
             [(-18,-194,104,7),(-36,-236,81,11),(-78,-226,63,7),
@@ -393,17 +444,114 @@ def edge_locks(h):
                      (s*(199+j*6),-58,92-j*13,11),(s*225,-42,38-j*26,7),
                      (s*(230+j*7),-14,70-j*31,.21)],2,16)
 
+def air_layers(h):
+    # An off-centre part with a few low arcs breaks up the forehead seam.
+    # The outside tufts continue the major S curves instead of a solid cap.
+    if h.girl:
+        # Nested C-curves soften the hairline where the curtains meet.
+        for n in range(5):
+            strand=[(1+3*n,-142,125+4*n,3),(-9+4*n,-189,121+4*n,7),
+                    (15+5*n,-216,141+5*n,11),(55+7*n,-219,130+6*n,15),
+                    (97+8*n,-209,83+9*n,13),(140+8*n,-178,61+9*n,9),
+                    (187+6*n,-130,56+9*n,5),(217+3*n,-87,91+9*n,.22)]
+            h.lock(strand,.57,11,5,1.19,4,normal=(0,-1,.3))
+            if n%2==0:h.halo(strand,14,6)
+        for j in range(4):
+            arc=[(1,-175,119,2),(-10,-218,155+j*4,8),(-55,-229,141+j*7,11),
+                 (-101,-216,106+j*5,12),(-131-j*7,-190,56+j*6,7),
+                 (-150-j*9,-173,11+j*6,5),(-154-j*11,-143,-17+j*7,.23)]
+            h.lock(arc,.6,9,5,1.24,2,normal=(0,-1,.3))
+            h.halo(arc,13,4)
+        # Short fine hairs emerge below the heavier curtains.
+        for arc in [
+            [(-6,-148,127,6),(12,-196,121,12),(51,-213,109,13),
+             (71,-211,84,8),(96,-196,53,4),(132,-172,33,.17)],
+            [(-13,-158,119,2),(3,-196,113,5),(23,-206,106,5),
+             (57,-201,76,2),(79,-188,64,.2)],
+            [(-17,-170,136,3),(-8,-197,122,2),(8,-207,91,1),
+             (32,-204,66,.17)]
+        ]:
+            h.lock(arc,.66,10,5,1.06,2,normal=(0,-1,.2))
+            h.halo(arc,7,3)
+        for s in (-1,1):
+            t=9*s
+            arcs=[
+                [(3,-157,148,6),(24,-190,161+t,13),(80,-209,137+t,13),
+                 (125,-199,93+t,10),(176,-150,59+t,6),(214,-94,66+t,.22)],
+                [(2,-138,145,7),(15,-172,126,11),(52,-191,115+t,10),
+                 (99,-178,90+t,6),(128,-168,56+t,2),(141,-157,40+t,.25)],
+                [(153,-132,105,10),(182,-152,66,12),(177,-138,2,8),
+                 (162,-145,-42,4),(184,-130,-110,2),(180,-147,-151,.23)],
+                [(69,-137,153,9),(132,-153,154+t,14),(186,-125,112+t,17),
+                 (213,-74,83+t,10),(223,-26,112+t,.23)]
+            ]
+            for j,arc in enumerate(arcs):
+                strand=[(s*x,y,z,r) for x,y,z,r in arc]
+                h.lock(strand,.53,9,5,1.20,3,normal=(0,-1,.1))
+                h.halo(strand,[16,9,9,17][j])
+    else:
+        # Long, wind-lifted C shapes at the crown with free, fine tips.
+        for curl in [
+            [(-128,-99,146,9),(-38,-173,179,24),(31,-195,224,24),
+             (95,-181,252,18),(156,-148,248,8),(187,-128,219,.21)],
+            [(-98,-121,165,10),(-34,-189,203,13),(59,-175,242,11),
+             (92,-142,282,5),(63,-130,312,.17)],
+            [(33,-142,175,8),(99,-188,213,14),(164,-155,221,9),
+             (202,-111,242,4),(214,-89,279,.19)],
+            [(86,-100,174,8),(56,-166,209,15),(-10,-208,172,19),
+             (-80,-217,122,15),(-149,-195,114,9),(-185,-179,154,.16)]
+        ]:
+            h.lock(curl,.57,13,5,1.19,3,normal=(0,-1,.3))
+            h.halo(curl,14,4)
+        for strand in [
+            [(15,-125,184,15),(65,-198,163,21),(76,-235,113,21),
+             (49,-246,56,17),(5,-244,32,12),(-30,-229,29,6),(-52,-216,38,.19)],
+            [(46,-145,132,17),(74,-184,139,24),(105,-219,102,20),
+             (94,-233,62,12),(75,-225,35,7),(52,-220,23,.17)],
+            [(78,-97,154,16),(32,-193,145,22),(-46,-221,116,23),
+             (-126,-183,105,15),(-186,-147,121,8),(-217,-119,157,.18)],
+            [(3,-94,174,10),(56,-185,165,23),(77,-206,123,19),
+             (57,-215,80,12),(26,-212,51,6),(14,-202,34,.18)],
+            [(38,-72,196,15),(73,-167,174,19),(139,-167,153,16),
+             (180,-148,161,10),(215,-113,192,4),(228,-94,230,.23)],
+            [(81,-121,173,10),(111,-174,136,14),(116,-171,84,9),
+             (105,-176,58,6),(79,-180,34,.22)]
+        ]:
+            h.lock(strand,.64,10,5,1.03,3,normal=(0,-1,.34))
+            h.halo(strand,14)
+        for curl in [
+            [(37,-91,205,4),(57,-179,215,12),(-9,-217,163,12),
+             (-66,-235,127,7),(-132,-210,141,3),(-144,-202,159,.1)],
+            [(-39,-117,201,6),(12,-188,229,8),(72,-186,254,6),
+             (123,-172,236,3),(150,-140,244,.12)],
+            [(111,-107,182,6),(133,-145,228,11),(162,-126,257,6),
+             (155,-99,287,2),(131,-94,304,.18)]
+        ]:
+            h.lock(curl,.48,8,5,1.2,2,normal=(0,-1,.3))
+            h.halo(curl,10,4)
+        for s in (-1,1):
+            for i in range(4):
+                z=105-i*54+11*sin(3*i+s)
+                w=19*sin(1.5*i+s)
+                strand=[(s*105,-39,z+98,11),(s*177,-82+32*i,z+53,22),
+                        (s*209,-73+38*i,z+6,22),(s*242,-45+37*i,z-19,13),
+                        (s*(270+w),1+34*i,z-3,6),(s*(284+w),44+34*i,z+25,.21)]
+                h.lock(strand,.62,10,4,1.18,3)
+                h.halo(strand,22)
+
 def coiffe(b,finish,girl):
     h=Hair(b,girl)
     if girl:
         princess(h)
         edge_locks(h)
+        air_layers(h)
         h.bind(finish,'Aurora • gathered locks','Head')
         ponytail(h)
         h.bind(finish,'Ponytail • drifting silk','Ponytail')
     else:
         prince(h)
         edge_locks(h)
+        air_layers(h)
         h.bind(finish,'Zephyr • swept layers','Head')
 
 
@@ -506,7 +654,7 @@ def ponytail(h):
             base.append((x+42*lag+47*t*reach,356+101*y+t*(91+62*lag),
                          hgt+99*z+47*lag+67*t*reach,w))
         h.lock(base,.49,13,5,1.+.11*z,3,normal=(0,-1,.32),turn=.45)
-        h.feather(base,3,38)
+        h.feather(base,3,45)
         if j%2==0:h.wisps(base,3,43)
     # A few intentional silhouette curves stand away from the denser mass.
     for strand in [
@@ -525,6 +673,7 @@ def ponytail(h):
         h.lock(strand,.55,10,5,1.14,2)
         h.wisps(strand,2,11)
         h.feather(strand,3,26)
+        h.halo(strand,28,6)
 
 
 def cabochon(b,p,r,gem):

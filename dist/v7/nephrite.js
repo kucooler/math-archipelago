@@ -1,8 +1,10 @@
+import {probeVolume,palaceLight} from './radiance.js'
 import * as T from '../three.min.js'
 
 // The terrace and bridge share a horizontal reflecting plane. Reproject
 // its last capture between updates so moving the camera never drags a decal.
-export function stonework(scene,lite){
+export function stonework(scene,lite,data){
+  const volume=probeVolume(data)
   const clock={value:0},amount={value:0},reflection={value:null}
   const project={value:new T.Matrix4()}
   const surface=new T.WebGLRenderTarget(lite?256:512,lite?160:320)
@@ -74,12 +76,13 @@ export function stonework(scene,lite){
     const water=m.name==='River',gold=m.name==='Filigree'
     m.customProgramCacheKey=()=>[m.name,terrace,'dawn'].join('-')
     m.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{clock,reflection,project,amount,grain})
+      Object.assign(shader.uniforms,volume,{clock,reflection,project,amount,grain})
       shader.vertexShader='varying vec3 point3;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         point3=(modelMatrix*vec4(transformed,1.)).xyz;
         #include <project_vertex>
       `)
       shader.fragmentShader=`
+        ${palaceLight}
         varying vec3 point3;
         uniform sampler2D reflection,grain;
         uniform float amount,clock;
@@ -97,6 +100,10 @@ export function stonework(scene,lite){
         float spec=max(0.,dot(N,normalize(E+S)));
         float glint=pow(spec,36.)+.22*pow(spec,6.);
         vec3 dawn=vec3(1.,.56,.19);
+        outgoingLight=palaceGI(point3,N,outgoingLight,diffuseColor.rgb);
+        // Teal glaze reflects an open sky along the roof ridges.
+        float glaze=smoothstep(.029,.147,min(diffuseColor.g,diffuseColor.b)-diffuseColor.r);
+        outgoingLight+=glaze*vec3(.018,.107,.146)*(.32+.68*edge);
         outgoingLight+=edge*vec3(.16,.106,.067)+glint*dawn*.14;
         ${water?`
           vec2 fall=vec2(point3.x+point3.z,point3.y*.28+clock*1.34);
@@ -118,13 +125,13 @@ export function stonework(scene,lite){
             vec2 seams=abs(fract(p*vec2(1.7,1.46))-.5);
             vec2 fineLines=smoothstep(vec2(.494)-fwidth(p)*.54,vec2(.5),seams);
             tint-=.186*max(fineLines.x,fineLines.y)*(1.-smoothstep(21.5,25.5,p.y))*(1.-smoothstep(10.,26.,d));
-            vec3 color=outgoingLight*vec3(.72,.802,1.)*(.84+tint);
+            vec3 color=outgoingLight*vec3(.685,.785,.98)*(.84+tint);
             vec4 clip=project*vec4(point3,1.);
             vec2 uv=.5+.5*clip.xy/max(.001,clip.w);
             uv+=vec2(a-.5,b-.5)*.022;
             float weight=smoothstep(.0,.03,min(.5-abs(uv.x-.5),.5-abs(uv.y-.5)))*amount;
             vec3 reflected=texture2D(reflection,uv).rgb;
-            color=mix(color,reflected*vec3(.99,.921,.96),(.31+edge*.22)*weight);
+            color=mix(color,reflected*vec3(.99,.921,.96),(.25+edge*.21)*weight);
             vec3 ray=reflect(-E,N);
             float sunpath=pow(max(dot(ray,S),0.),39.);
             float pillar=pow(max(dot(normalize(ray.xz),normalize(S.xz)),0.),142.);

@@ -1,11 +1,12 @@
-import {simplifyPasses} from './shadows.js'
-import {expression} from './expression.js'
-import {inertia} from './inertia.js'
-import {wings} from "./aura.js?v=10"
+import {simplifyPasses} from './shadows.js?v=11'
+import {actorLight} from './radiance.js'
+import {expression} from './expression.js?v=11'
+import {inertia} from './inertia.js?v=11'
+import {wings} from "./aura.js?v=11"
 import * as T from '../three.min.js'
 import {performer} from '../stage.js'
-import {relic} from './relics.js?v=10'
-import {shade} from './silk.js?v=10'
+import {relic} from './relics.js?v=11'
+import {shade} from './silk.js?v=11'
 import {gait,turn,escort} from '../movement.js'
 import {step,canWalk} from './path.js'
 
@@ -26,7 +27,8 @@ function shadow(){
   return plane
 }
 
-function prince(scene,asset,girl,lite){
+function prince(scene,asset,girl,lite,field){
+  const lighting=actorLight(field,girl)
   const player=performer(asset),body=player.avatar
   const flutter=wings(scene,girl)
   const prop=relic(girl),pool=shadow(),hand=body.getObjectByName(girl?'HandR':'HandL'),anchor=new T.Vector3()
@@ -53,7 +55,7 @@ function prince(scene,asset,girl,lite){
     if(m.name==='Hair Ink')o.geometry.computeTangents()
     if(themed.has(m))return
     themed.add(m)
-    shade(m,girl)
+    shade(m,girl,lighting)
     if(m.name==='Gossamer'){m.depthWrite=false;m.side=T.DoubleSide}
     if(/^(Blue|Plum|Violet|Brocade|Satin|Jacquard)$/.test(m.name)){
       fabrics.set(m,m.color.clone())
@@ -92,16 +94,17 @@ function prince(scene,asset,girl,lite){
     const welcome=enter&&!player.locked
     presentation+=((welcome?1:0)-presentation)*(1-Math.exp(-13*dt))
     player.welcome=presentation
+    lighting.update(body.position)
     clock+=dt
     state=gait(speed,state)
     motion.restore()
     player.tick(dt,state,speed)
-    motion.update(dt,presentation)
-    body.worldToLocal(head.getWorldPosition(centre))
     const a=player.name
     const gesture=smooth(player.phase,0,.17)*(1-smooth(player.phase,.72,1))
     const cast=a==='Cast'?gesture:0
-    express(dt,clock,presentation,gesture,cast)
+    const look=express(dt,clock,presentation,gesture,cast)
+    motion.update(dt,presentation,look)
+    body.worldToLocal(head.getWorldPosition(centre))
     fringe+=(cast-fringe)*(1-Math.exp(-20*dt))
     flutter(body,clock,player.speed,fringe)
     const amount=Math.max(fringe,presentation)
@@ -122,7 +125,7 @@ function prince(scene,asset,girl,lite){
   return {body,player,tick,dye,express}
 }
 export function twins(scene,assets,lite=false){
-  const actors=[prince(scene,assets.Prince,false,lite),prince(scene,assets.Princess,true,lite)]
+  const actors=[prince(scene,assets.Prince,false,lite,assets.dawn),prince(scene,assets.Princess,true,lite,assets.dawn)]
   let active=0,vx=0,vz=0,follow,moving=false,grace=0
   function connect(direction){
     const leader=actors[active].body,mate=actors[1-active].body

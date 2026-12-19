@@ -23,7 +23,7 @@ def greeting(angles,bones,girl,p):
     wave=sin(p)
     angles['Hips']=(.0,-.028*wave if girl else .015*wave,0)
     angles['Spine']=(.019*wave,-.053 if girl else .057,-.067 if girl else .064)
-    angles['Head']=((-.064 if girl else -.109)+.022*sin(p+.45),(-.094 if girl else .083)+.023*sin(2*p),(-.037 if girl else -.022)+.058*sin(p-.71))
+    angles['Head']=((-.064 if girl else -.109)+.022*sin(p+.45),(-.14 if girl else .111)+.023*sin(2*p),(-.057 if girl else .048)+.058*sin(p-.71))
     if girl:angles['Ponytail']=(.085*sin(2*p),.16+.074*sin(p+.35),.079*cos(p))
     spine=quat(angles['Hips'])@quat(angles['Spine'])
     for s,end in [(-1,'.R'),(1,'.L')]:

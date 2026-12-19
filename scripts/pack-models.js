@@ -121,6 +121,24 @@ async function pack(doc,name,path,sourceSize){
         rgba:dye.getArray(),channels:dye.getElementSize(),amount})
     }
     occlusion(rigid,true)
+    // Hair colours occupy only the lowest eighth of the linear range.
+    // Store that range as normalized bytes, restoring its gain through
+    // the standard glTF baseColorFactor. Keep painted skin at full precision.
+    for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives()){
+      const dye=p.getAttribute('COLOR_0'),m=p.getMaterial()
+      if(!dye)continue
+      if(m.getName()==='Hair Ink'){
+        const src=dye.getArray(),bytes=new Uint8Array(4*dye.getCount())
+        for(let i=0;i<dye.getCount();i++){
+          for(let j=0;j<3;j++)bytes[4*i+j]=Math.min(255,Math.round(2040*src[i*3+j]))
+          bytes[4*i+3]=255
+        }
+        m.setBaseColorFactor([.125,.125,.125,1])
+        p.setAttribute('COLOR_0',make('VEC4',bytes,true))
+      }else if(dye.getArray() instanceof Uint16Array){
+        dye.setArray(Uint8Array.from(dye.getArray(),v=>Math.round(v/257)))
+      }
+    }
   }
   if(actor){
     // Blender's sampled NLA export repeats constant bone scale and translation
@@ -158,7 +176,11 @@ async function pack(doc,name,path,sourceSize){
         // Skin path lengths are smooth, bounded scalars. Nine bits of precision
         // preserve sub-millimetre precision over most of the scatter range.
         const field=key==='TEXCOORD_0'&&p.getMaterial()?.getName()==='Apricot'
-        const scale=field?512:key==='POSITION'?(p.listTargets().length&&item===p?32768:16384):item!==p&&key==='NORMAL'?128:0
+        // Hair tangents are generated from these UVs on load. Keep enough
+        // precision for the short stitched sections and the iris normal map.
+        const scale=key==='TEXCOORD_0'&&royal.includes(name)?(field?512:4096):
+          key==='POSITION'?(p.listTargets().length&&item===p?32768:16384):
+          key==='NORMAL'?(item!==p?128:royal.includes(name)?1024:0):0
         for(let i=0;i<remap.length;i++)if(remap[i]<count){
           for(let j=0;j<dim;j++){
             const v=src[i*dim+j]

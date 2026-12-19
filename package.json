@@ -9,6 +9,7 @@
     "offline": "node scripts/offline.js",
     "vendor": "esbuild three.js --bundle --minify --format=esm --outfile=dist/three.min.js && cp node_modules/three/LICENSE dist/three-LICENSE.txt",
     "pack-mobile": "node scripts/pack-mobile.js",
+    "bake-dawn": "node scripts/bake-dawn.js",
     "pack-models": "node scripts/pack-models.js",
     "peer": "esbuild peer.js --bundle --minify --format=esm --outfile=dist/peer.min.js && cat node_modules/peerjs/LICENSE node_modules/webrtc-adapter/LICENSE.md node_modules/peerjs-js-binarypack/LICENSE node_modules/sdp/LICENSE node_modules/eventemitter3/LICENSE > dist/peer-LICENSE.txt"
   },

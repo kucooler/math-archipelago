@@ -8,5 +8,5 @@ export class GLTFLoader extends Loader {
 }
 export {ShaderMaterial,BackSide,Points,NormalBlending,Sprite,SpriteMaterial,LinearFilter,DynamicDrawUsage,InstancedMesh,PlaneGeometry,ShapeGeometry,EdgesGeometry,LineBasicMaterial,LineSegments,Line,PointsMaterial,ColorManagement,Vector4,CatmullRomCurve3,TubeGeometry,AddEquation,NoBlending,PCFShadowMap,LinearSRGBColorSpace} from 'three'
 export {clone as cloneActor} from 'three/addons/utils/SkeletonUtils.js'
-export {DataTexture, RGBAFormat, RepeatWrapping, Texture, LinearMipmapLinearFilter, InstancedBufferAttribute, Plane, Uint16BufferAttribute,Frustum} from 'three'
+export {DataTexture, Data3DTexture, RGBAFormat, RepeatWrapping, Texture, LinearMipmapLinearFilter, InstancedBufferAttribute, Plane, Uint16BufferAttribute,Frustum} from 'three'
 export {DepthTexture, HalfFloatType} from 'three'

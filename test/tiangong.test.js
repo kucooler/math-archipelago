@@ -12,7 +12,7 @@ import {family,constellation} from '../dist/v7/family.js'
 
 const read=name=>readFileSync(new URL('../dist/v7/'+name,import.meta.url))
 async function assets(lite=false){
-  const data={cloud:new T.Texture()}
+  const data={cloud:new T.Texture(),dawn:read('dawn.bin')}
   globalThis.self=globalThis
   globalThis.createImageBitmap=imageHeader
   let length=0,setTriangles=0
@@ -29,8 +29,17 @@ async function assets(lite=false){
       if(o.isBone)bones++
       if(!o.isMesh)return
       if(o.material.map?.image?.width>=1024)maps++
+      if(o.material.name==='Hair Ink'){
+        const {color,uv}=o.geometry.attributes
+        assert.ok(color.normalized&&color.array instanceof Uint8Array)
+        assert.ok(uv.count===color.count&&o.material.color.r===.125)
+      }
       if(o.material.name==='Apricot'){
         const {position,uv}=o.geometry.attributes
+        for(const name of ['SmirkL','SmirkR']){
+          const i=o.morphTargetDictionary[name]
+          assert.ok(o.geometry.morphAttributes.position[i].array.some(x=>Math.abs(x)>.00015))
+        }
         assert.equal(uv.count,position.count)
         assert.ok(uv.array.every(c=>c>=0&&c<=1))
         let min=1,max=0
@@ -58,7 +67,7 @@ async function assets(lite=false){
       assert.ok(meshes<=6&&model.scene.children.some(o=>o.name.startsWith('Gate_')))
     }else assert.ok(meshes<=5)
   }
-  assert.ok(length<(lite?16:21)*1024**2)
+  assert.ok(length+data.dawn.length<(lite?16:21)*1024**2)
   if(lite)assert.ok(setTriangles<400000)
   return data
 }
@@ -406,5 +415,74 @@ test('the hair atlas is shared and mipmapped, with independent pigment, tilt and
     const values=new Set()
     for(let i=c;i<data.length;i+=4)values.add(data[i])
     assert.ok(values.size>100)
+  }
+})
+
+test('dawn probes interpolate over the bridge and distinguish the covered hall from the terrace',async()=>{
+  const {width,height,depth,probeVolume,sampleProbes}=await import('../dist/v7/radiance.js')
+  const data=read('dawn.bin'),size=width*height*depth*4
+  assert.equal(data.length,size*2)
+  assert.throws(()=>probeVolume(data.subarray(1)),/Incomplete/)
+  const map=probeVolume(data)
+  for(const tex of [map.radiance.value,map.direction.value]){
+    assert.ok(tex.isData3DTexture)
+    assert.equal(tex.minFilter,T.LinearFilter)
+    assert.equal(tex.image.data.length,size)
+  }
+  const sample=(x,y,z)=>{
+    const color=new T.Vector4(),moment=new T.Vector4()
+    sampleProbes(data,x,y,z,color,moment)
+    const channels=[...color.toArray(),...moment.toArray()]
+    assert.ok(channels.every(v=>v>=0&&v<1.00001))
+    return channels
+  }
+  const terrace=sample(0,1.92,30),hall=sample(0,13.92,-34)
+  assert.ok(terrace[3]>.85&&hall[3]<.12)
+  assert.ok(terrace[7]>hall[7]+.25)
+  assert.ok(terrace[2]>terrace[0]&&hall[0]>hall[2])
+  const left=sample(-1,1.92,30),half=sample(-.5,1.92,30)
+  for(let i=0;i<8;i++)assert.ok(Math.abs(half[i]-(left[i]+terrace[i])/2)<1e-6)
+  for(const z of [0,-24,-28,11,36,-42]){
+    const y=floor(0,z)+1.14
+    const a=sample(0,y,z-.0001),b=sample(0,y,z+.0001)
+    assert.ok(a.every((v,i)=>Math.abs(v-b[i])<.001))
+  }
+  sample(100,100,-100)
+})
+
+test('focus gives one delayed asymmetric smile, with eyelids independent of the mouth',async()=>{
+  const {expression}=await import('../dist/v7/expression.js')
+  for(const girl of [false,true])for(const fps of [30,60,120]){
+    function face(...names){
+      return {morphTargetDictionary:Object.fromEntries(names.map((k,i)=>[k,i])),
+        morphTargetInfluences:names.map(()=>0)}
+    }
+    const mouth=face('Smile','SmirkL','SmirkR'),cheek=face('Smile','SmirkL','SmirkR')
+    const brow=face('InnerUpR'),eye=face('BlinkL','Smile','SquintL','WideL','LookLeft','LookRight','LookUp','LookDown')
+    const express=expression({name:'Idle',speed:0},[mouth,cheek,brow,eye],girl)
+    let t=0
+    const advance=(frames,watch=true)=>{
+      for(let j=0;j<frames;j++){
+        express.focus(0,0,watch)
+        t+=1/fps
+        const head=express(1/fps,t,1,0,0)
+        assert.ok(Object.values(head).every(v=>Math.abs(v)<.2))
+        assert.deepEqual(mouth.morphTargetInfluences,cheek.morphTargetInfluences)
+      }
+    }
+    advance(.4*fps)
+    const start=mouth.morphTargetInfluences[0]
+    assert.ok(brow.morphTargetInfluences[0]>.45&&eye.morphTargetInfluences[3]>.55)
+    advance(.6*fps)
+    assert.ok(mouth.morphTargetInfluences[0]>start+.25)
+    assert.ok(mouth.morphTargetInfluences[girl?2:1]>.30)
+    eye.morphTargetInfluences[0]=1
+    advance(1)
+    assert.ok(eye.morphTargetInfluences.slice(1).every(v=>v===0)&&mouth.morphTargetInfluences[0]>.7)
+    eye.morphTargetInfluences[0]=0
+    advance(3*fps)
+    assert.ok(brow.morphTargetInfluences[0]<.15&&eye.morphTargetInfluences[3]<.01)
+    advance(.4*fps,false);advance(.4*fps)
+    assert.ok(brow.morphTargetInfluences[0]>.45)
   }
 })

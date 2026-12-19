@@ -1,4 +1,4 @@
-"""Rebuild both V10 royal characters with Blender 4.5 in background mode."""
+"""Rebuild both V11 royal characters with Blender 4.5 in background mode."""
 import sys
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]
@@ -6,7 +6,7 @@ from atelier import *
 from students import tailor_weights
 from stride import gait, cloth_pose
 from motions import extra_clips,extra_pose,extra_y
-from likeness import complexion
+from likeness import complexion,fringe_shade
 from regalia import *
 from tresses import coiffe,crown
 from welcome import greeting
@@ -43,6 +43,7 @@ def build_student(girl):
         complexion(b,finish,name,girl)
         b.col=hair
         coiffe(b,finish,girl)
+        fringe_shade(bound,z0)
     b.col=cloth
     tailoring(b,finish,girl,hip,shoulder,z0)
     b.col=gear

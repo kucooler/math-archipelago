@@ -44,7 +44,7 @@ export function inertia(body,player,girl){
     }
   }
   const pony=['Ponytail','Plume1','Plume2','Plume3'].map(node)
-  const nape=node('Nape')
+  const nape=node('Nape'),head=node('Head')
   const layers=['R','L'].map((end,i)=>({
     sign:i*2-1,fringe:node('Sweep'+end),back:node('Train'+end),front:node('Front'+end),
     pendant:node('Pendant'+end),tassel:node('Tassel'+end),lock:node('Temple'+end),
@@ -57,8 +57,9 @@ export function inertia(body,player,girl){
   function restore(){
     for(const {bone,base} of motor)bone.quaternion.copy(base)
   }
-  function update(dt,welcome=0){
+  function update(dt,welcome=0,look){
     if(dt<=0)return
+    if(look)head(look.pitch,look.yaw,look.lean)
     const speed=player.speed
     const diff=body.rotation.y-yaw
     const velocity=Math.atan2(sin(diff),cos(diff))/dt
@@ -83,7 +84,7 @@ export function inertia(body,player,girl){
       bend=spring.bend.step(bend,dt)
       const flap=sin(phase*2-j*.76)*pace
       if(girl){
-        const wave=.1*sin(breath*1.66-.93*j)
+        const wave=.126*sin(breath*1.66-.93*j)+.045*sin(breath*2.5-1.27*j)
         // The ponytail rolls behind the shoulder in a sprint. Its root
         // remains on the knot while the other joints trail successively.
         const hang=(.98-.57*welcome)*(1-.78*Math.min(1,trail))
@@ -108,8 +109,9 @@ export function inertia(body,player,girl){
     for(const a of layers){
       const s=a.sign
       const sweep=pace*sin(phase+s*.68)
-      a.fringe(-.046*pace-.043*step+.02*vertical,-.043*twist+.013*wind,
-               s*(.025*wind+.04*pace+.022*brakeLag)+.029*sweep)
+      const eddy=.56*sin(breath*2.6+s*.94)+.44*sin(breath*3.15+s)
+      a.fringe(-.05*pace-.049*step+.02*vertical-.019*eddy,-.055*twist+.026*wind,
+               s*(.033*wind+.047*pace+.026*brakeLag)+.029*sweep+.017*eddy)
       // Secondary cloth offsets stay outside the knee-following envelope.
       const drag=.04*trail+.038*abs(twist)+.022*abs(brakeLag)
       const sway=.044*bend+.015*wind

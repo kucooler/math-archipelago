@@ -1,7 +1,7 @@
 import * as T from '../three.min.js'
-import {lens} from './lens.js?v=10'
-import {experience} from './world.js?v=10'
-import {interfaceFor} from './interface.js?v=10'
+import {lens} from './lens.js?v=11'
+import {experience} from './world.js?v=11'
+import {interfaceFor} from './interface.js?v=11'
 import {family} from './family.js'
 
 const $=s=>document.querySelector(s)
@@ -29,17 +29,18 @@ function fail(message){
   $('#sheet').close()
 }
 async function assets(){
-  const files=['cloud','Prince','Princess','Nantian','Tiantai','Yaochi','Lingxiao']
+  const files=['dawn','cloud','Prince','Princess','Nantian','Tiantai','Yaochi','Lingxiao']
   const gltf=new T.GLTFLoader(),abort=new AbortController()
   const timer=setTimeout(()=>abort.abort(),90000)
   let done=0
   async function load(name){
     const reduced=prefs.lite&&!name.startsWith('Prince')
-    const url=name==='cloud'?'cumulus.webp':(reduced?'lite/':'')+name+'.glb'
-    const response=await fetch(new URL(url+"?v=10",import.meta.url),{signal:abort.signal})
+    const url=name==='dawn'?'dawn.bin':name==='cloud'?'cumulus.webp':(reduced?'lite/':'')+name+'.glb'
+    const response=await fetch(new URL(url+"?v=11",import.meta.url),{signal:abort.signal})
     if(!response.ok)throw Error(url+' '+response.status)
     let model
-    if(name==='cloud'){
+    if(name==='dawn')model=new Uint8Array(await response.arrayBuffer())
+    else if(name==='cloud'){
       const img=new Image()
       img.src=URL.createObjectURL(await response.blob())
       try{await img.decode();model=new T.Texture(img)}

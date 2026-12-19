@@ -1,17 +1,18 @@
-import {simplifyPasses} from './shadows.js'
-import {stonework} from './nephrite.js?v=10'
-import {lanterns} from "./aura.js?v=10"
+import {simplifyPasses} from './shadows.js?v=11'
+import {stonework} from './nephrite.js?v=11'
+import {lanterns} from "./aura.js?v=11"
 import {blossom,peachFrame} from "./blossoms.js"
 import * as T from '../three.min.js'
-import {heaven,sunrise} from './heaven.js?v=10'
-import {hallOffset,hallRise,gateWidth,gateHeight} from './path.js'
+import {heaven,sunrise} from './heaven.js?v=11'
+import {hallOffset,hallRise} from './path.js'
+import {placePalace} from './placement.js'
 import {spirits} from './spirits.js'
 
 function illumination(scene,renderer,reduced){
-  scene.fog=new T.Fog(0xffecd2,16,131)
-  scene.add(new T.HemisphereLight(0xfff5ed,0xc5cdf3,1.58))
-  const sun=new T.DirectionalLight(0xffdcaa,2.9)
-  const fill=new T.DirectionalLight(0xfff1e6,1.45)
+  scene.fog=new T.Fog(0xc7e6ff,22,171)
+  scene.add(new T.HemisphereLight(0xfff7f1,0xb6c7f6,1.38))
+  const sun=new T.DirectionalLight(0xffd596,3.33)
+  const fill=new T.DirectionalLight(0xe4efff,1.29)
   fill.position.set(3,3,5)
   const glow=new T.PointLight(0xffcd87,25,12,2)
   glow.position.set(0,6.35+hallRise,-12.86-hallOffset)
@@ -94,21 +95,14 @@ function petals(scene,reduced){
 export function garden(renderer,assets,reduced=false){
   const scene=new T.Scene()
   const light=illumination(scene,renderer,reduced)
-  const stone=stonework(scene,reduced)
+  const stone=stonework(scene,reduced,assets.dawn)
   const sky=heaven(scene,assets.cloud,reduced)
   blossom(scene,reduced)
   const boughs=peachFrame(scene)
   lanterns(scene)
   for(const name of ['Yaochi','Nantian','Lingxiao','Tiantai']){
     const model=assets[name].scene
-    // The gate stands on its own footings, with open sightlines up to
-    // the imperial hall. Transform its parts together about their centre.
-    for(const part of model.children)if(part.name.startsWith('Gate_')){
-      part.scale.set(gateWidth,gateHeight,.82)
-      part.position.z=11*(1-.82)
-    }
-    if(name==='Lingxiao')model.position.set(0,hallRise,-hallOffset)
-    if(name==='Tiantai')model.position.set(0,4.38,-12)
+    placePalace(model,name)
     model.traverse(o=>{
       if(!o.isMesh)return
       o.castShadow=name!=='Tiantai'

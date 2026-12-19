@@ -33,9 +33,10 @@ export function clusteredIndex(geometry,cell){
 }
 
 export function simplifyPasses(mesh,lite){
-  if(!mesh.castShadow)return
+  if(!mesh.castShadow&&!(lite&&mesh.isSkinnedMesh&&!mesh.morphTargetDictionary))return
   const g=mesh.geometry
-  const cell=mesh.isSkinnedMesh?(lite?.016:.011):(lite?.067:.045)
+  const trim=mesh.material.name==='Filigree'
+  const cell=mesh.isSkinnedMesh?(lite?.023:.014):(lite?(trim?.162:.106):.057)
   const projected=clusteredIndex(g,cell)
   if(!projected)return
   const full=g.index

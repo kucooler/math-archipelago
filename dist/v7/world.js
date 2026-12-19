@@ -1,6 +1,6 @@
 import * as T from '../three.min.js'
-import {garden} from './scene.js?v=10'
-import {twins} from './royals.js?v=10'
+import {garden} from './scene.js?v=11'
+import {twins} from './royals.js?v=11'
 import {clamp,boom,location} from './path.js'
 
 const V=T.Vector3,blend=(rate,dt)=>1-Math.exp(-rate*dt)
