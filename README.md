@@ -1,12 +1,22 @@
 # 星趣岛
 
-## 天宫云阙 · V12
+## 天宫云阙 · V12.1
 
-[直接进入天宫](https://xingqu-islands.loneion8.chatgpt.site/v7/?v=12) · [概念图与两版面部对照](art/previews/Faces-V12.png) · [正侧面](art/previews/Profiles-V12.png) · [概念图与衣装](art/previews/Robes-V12.png) · [衣褶近看](art/previews/Tailoring-V12.png) · [行走和转身](art/previews/Motion-V12.png) · [观看实景演示](art/previews/Tiangong-V12.mp4) · [美术概念图](art/references/05-Tiangong.png) · [Mac 建模说明](art/Tiangong.md)
+[直接进入天宫](https://xingqu-islands.loneion8.chatgpt.site/v7/?v=12.1) · [拖动比对原画与两版实景](https://xingqu-islands.loneion8.chatgpt.site/v7/faces/) · [正面与侧转](art/previews/Face-Angles-V12.1.png) · [开场合影](art/previews/Tiangong-V12.1.png) · [Mac 建模说明](art/Tiangong.md)
+
+![按瞳孔对齐的伊泽与麦琪，左起为概念图、V12、V12.1](art/previews/Face-Comparison-V12.1.png)
+
+V12.1 调整了两人的下颌、脸颊、鼻翼、眼睑和笑容。比对页可切换角色、叠加原画、查看下颌描线和逐像素色差。游戏独立加载三维模型，比对页的图片不进入游戏渲染。
+
+<details><summary>查看 V12 的衣装、动作与旧版面部资料</summary>
+
+[概念图与两版面部对照](art/previews/Faces-V12.png) · [正侧面](art/previews/Profiles-V12.png) · [概念图与衣装](art/previews/Robes-V12.png) · [衣褶近看](art/previews/Tailoring-V12.png) · [行走和转身](art/previews/Motion-V12.png) · [观看实景演示](art/previews/Tiangong-V12.mp4) · [美术概念图](art/references/05-Tiangong.png) · [Mac 建模说明](art/Tiangong.md)
 
 ![伊泽与麦琪在莲华台手持玉玺和羽扇。Three.js 游戏引擎离屏渲染](art/previews/Tiangong-V12.png)
 
 V12 重新梳理了伊泽的额发和麦琪的鬓发，调整了眉眼、鼻尖和笑起来的脸颊。两人的交领、肩袖和下摆都重新制版。疾跑后松开方向键，可以看见镶金的衣边稍晚落下。
+
+</details>
 
 开场点伊泽或麦琪看近景，拖动画面转动镜头，再点画面或「返回合影」归位。点「踏上云桥」或按移动键即可出发。
 

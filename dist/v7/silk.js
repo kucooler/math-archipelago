@@ -1,11 +1,16 @@
 import {irradiance} from './radiance.js'
-import {filaments} from './filaments.js?v=12'
+import {filaments} from './filaments.js?v=12.1'
 
 // Feather the light terminator over progressively wider red, green and
 // blue lobes. The sculpted lids share the cheek's normal and diffuse wrap.
 const skin=`
   vec3 keyDir=normalize((viewMatrix*vec4(-.51,.63,.69,0.)).xyz);
   vec3 moon=normalize((viewMatrix*vec4(.82,.3,-.29,0.)).xyz);
+  // A broad bounce from the pale paving fills the face turned away
+  // from the sun. Keep a soft directional key on the bridge of the nose.
+  vec3 bounceDir=normalize(eye+.23*keyDir+vec3(0.,.34,0.));
+  float front=smoothstep(-.58,.9,dot(normal,bounceDir));
+  float princess=smoothstep(1.29,1.35,browHeight);
   float nl=dot(normal,keyDir),back=dot(normal,lightDir);
   vec3 wrap=smoothstep(vec3(-.81,-.53,-.41),vec3(1.05,1.,.97),vec3(nl));
   float cavity=max(0.,.49-field.y);
@@ -17,21 +22,28 @@ const skin=`
   float scattering=smoothstep(-.55,.81,back);
   float rim=pow(max(0.,1.-abs(dot(normal,eye))),2.45);
   vec3 tint=diffuseColor.rgb;
-  vec3 fill=vec3(.225,.147,.117)+vec3(.064,.089,.151)*max(dot(normal,moon),0.);
-  vec3 broad=fill+wrap*vec3(.871,.798,.772);
-  broad+=bounceIrradiance*vec3(.138,.095,.086);
+  vec3 fill=vec3(.262,.166,.108)+vec3(.056,.07,.099)*max(dot(normal,moon),0.);
+  vec3 broad=fill+wrap*vec3(.57,.514,.501);
+  broad+=front*vec3(.364,.345,.297)*(1.26-.6*scattering);
+  // Reduce blue skylight on the sunlit cheek. The sheltered forehead
+  // and sockets receive wider wrap from the steps on the opposite bank.
+  broad+=bounceIrradiance*vec3(.138,.103,.081);
+  float upper=smoothstep(-.101,.01,vRest.y-browHeight);
+  float forward=smoothstep(.043,.108,vRest.z);
+  broad+=upper*forward*vec3(.326,.293,.202)*(1.-princess);
+  broad*=mix(vec3(1.165,1.145,1.094),vec3(.895,.751,.89),princess);
   float flash=max(dot(normal,normalize(keyDir+eye)),0.);
   float cheek=pow(flash,14.);
-  vec3 silk=vec3(1.,.787,.623)*(.044*cheek+.034*pow(flash,74.))*(1.-detail);
+  vec3 silk=vec3(1.,.787,.623)*(.034*cheek+.019*pow(flash,74.))*(1.-detail);
   vec3 peach=vec3(1.,.245,.085);
   vec3 bounce=vec3(1.,.524,.283)*pow(max(-normal.y,0.),2.)*.124;
   // The light path is shortest in the ear helix and across the nose.
   vec3 transmission=peach*(thin*.76+curve*.19)*(1.-detail)*(.22+.78*scattering);
-  float rimKey=scattering*scattering*(.056+rim*1.37)
-        +sunward*edge*(.871+.305*helix);
-  outgoingLight=tint*(broad+bounce+vec3(.123,.028,.009)*scattering)
+  float rimKey=scattering*scattering*(.037+rim*1.08)
+        +sunward*edge*(.655+.36*helix);
+  outgoingLight=tint*(broad+bounce+vec3(.076,.016,.006)*scattering)
               +silk+transmission*(.42+.58*clearSun);
-  outgoingLight*=1.-vec3(.39,.61,.68)*cavity;
+  outgoingLight*=1.-vec3(.29,.51,.61)*cavity;
   outgoingLight*=1.-.082*detail;
   vec2 p=vec2(abs(vRest.x)-.068,vRest.y-browHeight+.053);
   float flush=exp(-dot(p*vec2(30.,45.),p*vec2(30.,45.)))*smoothstep(.066,.121,vRest.z);
@@ -40,7 +52,27 @@ const skin=`
   float jaw=smoothstep(.064,.12,browHeight-vRest.y);
   outgoingLight+=tint*vec3(.094,.071,.039)*jaw*smoothstep(-.6,.5,nl);
   outgoingLight+=vec3(.019,.011,.004)*flush*cheek;
-  outgoingLight+=vec3(1.,.53,.216)*rimKey*(.29+1.06*clearSun)*(1.-.49*helix)+vec3(.078,.092,.14)*rim*(1.-side);
+  // A subtle contact shadow turns the round cheeks into the lower jaw.
+  vec2 hollow=vec2(abs(vRest.x)-.066,vRest.y-browHeight+.097)*vec2(22.,41.);
+  outgoingLight*=1.-vec3(.065,.165,.207)*forward*exp(-dot(hollow,hollow));
+  // Occlusion deepens on the underside and continues onto the neck.
+  float under=smoothstep(.097,.159,browHeight-vRest.y);
+  float throat=1.-smoothstep(.051,.104,vRest.z);
+  outgoingLight*=1.-under*vec3(.32,.49,.59)*max(throat,smoothstep(.28,.95,-normal.y));
+  vec2 tip=vec2(vRest.x,vRest.y-browHeight+.05+.004*princess);
+  vec2 nasal=tip*vec2(52.,63.);
+  float slope=exp(-dot(nasal,nasal))*forward;
+  float alar=exp(-pow(abs(tip.x)*44.,2.))*forward;
+  float upperEdge=tip.y-.006+10.816*tip.x*tip.x;
+  float crease=1.-smoothstep(.0003,.0047,abs(upperEdge));
+  outgoingLight*=1.-vec3(.177,.317,.355)*alar*crease;
+  outgoingLight+=vec3(1.,.74,.53)*slope*(.023+.39*pow(flash,10.));
+  outgoingLight+=vec3(1.,.82,.6)*slope*sunward*princess*.42;
+  // Warm reflected colour belongs on the cheeks, not on the pupil.
+  float apple=exp(-dot(p*vec2(32.,48.),p*vec2(32.,48.)))*forward;
+  outgoingLight=mix(outgoingLight,vec3(1.,.30,.202+.055*princess),apple*(.118+.202*princess));
+  outgoingLight*=1.-vec3(.075,.164,.148)*princess*(1.-upper)*smoothstep(.054,.123,vRest.z);
+  outgoingLight+=vec3(1.,.55,.25)*rimKey*(.248+.825*clearSun)*(1.-.49*helix)+vec3(.078,.092,.14)*rim*(1.-side);
 `
 const eyes=`
   if(vLid>.5){
@@ -50,12 +82,13 @@ const eyes=`
     float reflection=max(dot(normal,catchLight),0.);
     vec3 enamel=diffuseColor.rgb;
     float amber=smoothstep(.012,.18,enamel.r-enamel.b);
-    vec3 horizon=vec3(.127,.172,.232)*pow(reflection,25.);
-    outgoingLight=enamel*(.736+.24*smoothstep(-.56,.76,dot(normal,portraitDir)))
-      +vec3(.088,.023,.004)*amber+horizon*.22;
+    vec3 horizon=vec3(.106,.097,.121)*pow(reflection,25.);
+    outgoingLight=enamel*(.815+.23*smoothstep(-.56,.76,dot(normal,portraitDir)))
+      *mix(.812,1.065,smoothstep(.125,.675,enamel.g))
+      +vec3(.028,.009,.001)*amber+horizon*.22;
     float glint=pow(reflection,205.);
-    outgoingLight+=vec3(1.,.949,.972)*(.23*glint+.18*glint*glint);
-    outgoingLight+=vec3(.034,.038,.043)*pow(reflection,11.)*(1.-enamel.r);
+    outgoingLight+=vec3(1.,.949,.972)*(.054*glint+.026*glint*glint);
+    outgoingLight+=vec3(.009,.006,.003)*pow(reflection,11.)*(1.-enamel.r);
   }
 `
 const striations=`
@@ -190,7 +223,7 @@ export function shade(mat,girl,lighting){
         float line=vRest.y-browHeight+.228*abs(vRest.x)+.007*sin(vRest.x*94.);
         float fringe=smoothstep(-.021,.094,line);
         float temple=smoothstep(.066,.173,abs(vRest.x));
-        outgoingLight*=1.-vec3(.143,.208,.261)*min(1.,fringe+.27*temple);
+        outgoingLight*=1.-vec3(.083,.134,.177)*min(1.,fringe+.27*temple);
       `:''}
       ${tint?`
         float coloured=1.-smoothstep(.045,.33,diffuseColor.r-diffuseColor.b);

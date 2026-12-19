@@ -262,6 +262,18 @@ class Hair:
                     if x>.068 and y<-.146 and -.01<z<.095:
                         z+=.016*exp(-((x-.106)/.033)**2-((z-.043)/.035)**2)
                 self.b.v[i]=tuple(matrix@V((x,y,z)))
+                # Open the forehead over the lifted sockets. Retain the
+                # wisps at the temples and the silhouette of the crown.
+                if y<-.06:
+                    lift=(.021 if self.girl else .027)*exp(-((z-.081)/.091)**2-(x/.144)**4)
+                    z+=lift*min(1.,(-y-.06)/.056)
+                    self.b.v[i]=tuple(matrix@V((x,y,z)))
+                if not self.girl and y<-.03:
+                    # Soften the two layers that meet the root of the ear.
+                    temple=exp(-((abs(x)-.178)/.034)**2-((z+.013)/.079)**2)
+                    z-=.029*temple
+                    y-=.016*temple
+                    self.b.v[i]=tuple(matrix@V((x,y,z)))
                 if y>-.08 or z<-.035 or z>.12:continue
                 u=(abs(x)-.081)/.073
                 v=(z-.027)/.055
@@ -634,6 +646,13 @@ def coiffe(b,finish,girl):
         edge_locks(h)
         air_layers(h)
         parting(h)
+        # A tapered sideburn sits in front of the ear. Its root is hidden
+        # behind the temple wave, leaving a narrow wedge on the cheek.
+        for s in (-1,1):
+            strand=[(s*137,-109,69,11),(s*166,-117,31,16),(s*168,-108,-12,17),
+                    (s*159,-111,-45,10),(s*145,-103,-65,.4)]
+            h.lock(strand,.49,9,4,1.04,2,normal=(s*.8,-1,.2))
+            h.wisps(strand,2,5)
         h.bind(finish,'Zephyr • swept layers','Head')
 
 

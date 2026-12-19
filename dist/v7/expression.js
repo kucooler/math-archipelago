@@ -71,7 +71,7 @@ export function expression(player,faces,girl){
       }
       if(d.LookLeft!=null){
         const follow=max(welcome,idle?max(.67,attention):0)
-        const x=-side*.087*welcome+.034*sin(phase*.67)+gx+look
+        const x=-side*.662*welcome*(1-.66*attention)+.034*sin(phase*.67)+gx+look
         const y=.072+.065*sin(.84*phase)+gy+up
         for(const key of gaze)f[d[key]]*=1-follow
         f[d[x<0?'LookLeft':'LookRight']]+=min(.89,abs(x))*open*follow

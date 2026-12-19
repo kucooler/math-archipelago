@@ -1,9 +1,9 @@
-import {simplifyPasses} from './shadows.js?v=12'
-import {stonework} from './nephrite.js?v=12'
-import {lanterns} from "./aura.js?v=12"
+import {simplifyPasses} from './shadows.js?v=12.1'
+import {stonework} from './nephrite.js?v=12.1'
+import {lanterns} from "./aura.js?v=12.1"
 import {blossom,peachFrame} from "./blossoms.js"
 import * as T from '../three.min.js'
-import {heaven,sunrise} from './heaven.js?v=12'
+import {heaven,sunrise} from './heaven.js?v=12.1'
 import {hallOffset,hallRise} from './path.js'
 import {placePalace} from './placement.js'
 import {spirits} from './spirits.js'

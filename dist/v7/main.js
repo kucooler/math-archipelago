@@ -1,7 +1,7 @@
 import * as T from '../three.min.js'
-import {lens} from './lens.js?v=12'
-import {experience} from './world.js?v=12'
-import {interfaceFor} from './interface.js?v=12'
+import {lens} from './lens.js?v=12.1'
+import {experience} from './world.js?v=12.1'
+import {interfaceFor} from './interface.js?v=12.1'
 import {family} from './family.js'
 
 const $=s=>document.querySelector(s)
@@ -36,7 +36,7 @@ async function assets(){
   async function load(name){
     const reduced=prefs.lite&&!name.startsWith('Prince')
     const url=name==='dawn'?'dawn.bin':name==='cloud'?'cumulus.webp':(reduced?'lite/':'')+name+'.glb'
-    const response=await fetch(new URL(url+"?v=12",import.meta.url),{signal:abort.signal})
+    const response=await fetch(new URL(url+"?v=12.1",import.meta.url),{signal:abort.signal})
     if(!response.ok)throw Error(url+' '+response.status)
     let model
     if(name==='dawn')model=new Uint8Array(await response.arrayBuffer())
