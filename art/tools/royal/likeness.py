@@ -2,13 +2,40 @@
 from portrait import dyed,interpolate
 from atelier import *
 from math import exp, floor
+from mathutils.bvhtree import BVHTree
 import random
+
+def scatter_field(obj):
+    """Bake mean internal light path and signed bend at each skin vertex.
+    Store two scalars per loop rather than shipping a translucent shadow map.
+    Negative bend marks cavities. UV V is inverted on glTF export.
+    """
+    mesh=obj.data
+    tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[f.vertices[:] for f in mesh.polygons])
+    ring=[[] for v in mesh.vertices]
+    for e in mesh.edges:
+        a,b=e.vertices
+        ring[a].append(b);ring[b].append(a)
+    field=[]
+    for v in mesh.vertices:
+        n=v.normal
+        u=n.orthogonal().normalized()
+        w=n.cross(u)
+        paths=[]
+        for ray in (-n,-n+.49*u,-n-.49*u,-n+.49*w,-n-.49*w):
+            _,_,_,d=tree.ray_cast(v.co-n*.00012,ray.normalized(),.285)
+            paths.append(.285 if d is None else d)
+        d=sorted(paths)[2]
+        bend=sum((v.co-mesh.vertices[j].co).normalized().dot(n) for j in ring[v.index])
+        field.append((min(1.,d/.285),min(1.,max(0.,.5+3*bend/max(1,len(ring[v.index]))))))
+    uv=mesh.uv_layers.new(name='Thickness and curvature')
+    uv.data.foreach_set('uv',[x for loop in mesh.loops for x in field[loop.vertex_index]])
 
 def complexion(b,finish,name,girl):
     # A rounded lower jaw sweeps into a shorter, projecting chin. The two
     # profiles share the hairline, but preserve different zygomatic and jaw widths.
-    profile=[(-.213,.012,.019,-.086),(-.21,.038,.051,-.071),(-.199,.072,.086,-.052),
-        (-.179,.112,.132,-.021),(-.149,.146,.154,-.006),(-.116,.174,.165,-.003),
+    profile=[(-.213,.012,.019,-.086),(-.21,.041,.051,-.071),(-.199,.078,.086,-.052),
+        (-.179,.117,.132,-.021),(-.149,.15,.154,-.006),(-.116,.174,.165,-.003),
         (-.083,.190,.174,-.002),(-.047,.195,.183,.001),(-.011,.196,.189,.003),
         (.033,.2,.192,.004),(.076,.192,.191,.005),(.112,.181,.179,.006),
         (.151,.154,.153,.007),(.19,.114,.117,.011),(.216,.06,.063,.02),(.224,.006,.007,.021)]
@@ -23,7 +50,7 @@ def complexion(b,finish,name,girl):
         return (.013*g(x,z,.079,-.027,.052,.043)
             -.011*g(x,z,.083,.018,.072,.022)
             -(.011 if girl else .016)*g(x,z,.103,-.084,.058,.039)
-            -.031*g(x,z,0,tip,.031,.019)-.014*g(x,z,0,tip+.026,.023,.046)
+            -.032*g(x,z,0,tip,.032,.021)-.014*g(x,z,0,tip+.026,.023,.046)
             -.008*g(x,z,.019,tip-.007,.009,.01)
             +.006*g(x,z,0,tip-.021,.014,.007)
             -.010*g(x,z,0,-.121,.05,.037)+.0038*g(x,z,.061,-.112,.017,.015)
@@ -35,7 +62,7 @@ def complexion(b,finish,name,girl):
             col=col.lerp(V(linear(color)),min(1.,weight))
         blend('BA6743',.32*g(x,z,.091,-.006,.065,.06)+.47*g(x,z,0,.122,.199,.061))
         blend('FFE4BC',.23*g(x,z,0,-.06,.082,.137)+.18*g(x,z,.104,-.072,.065,.025))
-        blend('F47872' if girl else 'F36142',(.675 if girl else .78)*g(x,z,.106,-.076,.061,.033)
+        blend('F46D71' if girl else 'F06037',(.68 if girl else .728)*g(x,z,.106,-.076,.062,.038)
               +(.31 if girl else .63)*g(x,z,0,-.067,.061,.023))
         blend('F38F78',.26*g(x,z,.125,-.058,.046,.014))
         blend('B25746',.25*g(x,z,.008,-.09,.027,.007)+.118*g(x,z,.062,-.111,.02,.024))
@@ -74,6 +101,7 @@ def complexion(b,finish,name,girl):
         if key=='Think':return (0,-.002*g(x,z,0,-.125,.054,.033),.002*jaw)
         return (0,0,0)
     def skin_keys(obj):
+        scatter_field(obj)
         to_local=b.matrix.inverted()
         base=obj.shape_key_add(name='Basis')
         for key in ('Smile','Wonder','Think'):
@@ -86,8 +114,10 @@ def complexion(b,finish,name,girl):
     skin_keys(dyed(b,finish,name+' • sculpted face','Apricot',colors))
     for s in (-1,1):
         with b.at((.189*s,-.015,-.065),(0,.25*s,.57*s)):
-            b.ball((0,0,0),(.053,.023,.063),'skin',16)
-            b.ball((0,-.014,.003),(.032,.012,.041),'blush',12)
+            b.ball((0,0,0),(.053,.024,.063),'skin',23)
+            b.ball((0,-.014,.003),(.033,.012,.041),'blush',17)
+            b.curve([(-.018*s,-.019,-.032),(-.036*s,-.021,.003),(-.018*s,-.02,.042),(.014*s,-.02,.048),(.039*s,-.017,.02),(.036*s,-.017,-.012),(.013*s,-.021,-.037)],
+                    [.0014,.004,.005,.005,.004,.003,.001],'FFC498',7,4)
             b.curve([(-.004*s,-.018,-.016),(.017*s,-.023,.009),(.004*s,-.021,.021),(-.012*s,-.014,.009)],
                     [.005,.007,.005,.002],'skin',6,3)
         rng=random.Random(630+s)
@@ -95,11 +125,11 @@ def complexion(b,finish,name,girl):
         for i in range(2 if girl else 33):
             x=(rng.uniform(.066,.148) if i<20 else rng.uniform(.01,.072))*s
             z=rng.uniform(-.088,-.055)-.004*cos(48*x)
-            rad=rng.uniform(.00068,.00257)
-            b.ball((x,surf(x,z)-.0005,z),(rad,.0012,rad*.84),rng.choice(['CD6C50','DA8561','E58966','CE6648']),7,4)
+            rad=rng.uniform(.00115,.00324)
+            b.ball((x,surf(x,z)-.00063,z),(rad,.0012,rad*.88),rng.choice(['C65939','BC643F','D97C56','C56343']),7,4)
         tip=-.083-.005*girl
         pts=[(.011*s,tip),(.015*s,tip+.002),(.019*s,tip+.001),(.022*s,tip-.0005)]
-        b.curve([(x,surf(x,z)-.0008,z) for x,z in pts],[.0005,.0018,.0013,.00022],'9C482D',6,3)
+        b.curve([(x,surf(x,z)-.0008,z) for x,z in pts],[.00075,.0023,.0021,.00038],'8F3B23',6,3)
     skin_keys(dyed(b,finish,'Ears • freckles','Apricot'))
 
     # The iris mesh includes sliding eyelids. Carry the underlying face
@@ -241,7 +271,7 @@ def complexion(b,finish,name,girl):
                     'InnerDown'+end:-.012*(1-v)**2,'OuterDown'+end:-.013*v*v,
                     'BrowArch'+end:.012*sin(pi*v),'BrowFlat'+end:-.012*sin(pi*v)}.get(key,0)
                 pts.append((s*x,surf(x,z)-.003,z))
-            b.curve(pts,[.0029,.005 if girl else .0078,.0062 if girl else .0092,.0054,.0009],'3D201B',9,4)
+            b.curve(pts,[.0029,.005 if girl else .0066,.0062 if girl else .0084,.0054,.0009],'3D201B',9,4)
             for i in (-2,-1,0,1,2):
                 line=[]
                 for j,(x,y,z) in enumerate(pts):
@@ -289,7 +319,7 @@ def complexion(b,finish,name,girl):
                 patch.append(row)
             b.grid(patch,'FFFAEA',closed=False,cap=False)
             shades=(['F1B89B','F7D7C3','FFE9CE','DFAC92','B56754'] if i in (0,5)
-                else ['FFEDD6','FFF9E8','FFFBED','FDE6D2','E29B78'])
+                else ['FFEDD6','FFF9E8','FFFAF1','FDE6D2','E29B78'])
             for row,c in enumerate(shades):
                 for col in range(5):
                     b.colors[len(b.colors)-25+5*row+col]='EDCFB2' if col==0 and row<3 else c

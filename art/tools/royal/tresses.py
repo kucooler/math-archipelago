@@ -1,4 +1,4 @@
-"""Celestial court hairstyles for the V9 character rigs.
+"""Celestial court hairstyles for the V10 character rigs.
 
 Guide points are (x, y, z, half width) in millimetres in the unscaled
 portrait frame, facing -Y. Lofts carry continuous root-to-tip UVs along
@@ -61,7 +61,7 @@ class Hair:
         tint=self.rng.uniform(.88,1.11)*tone
         # Deep ridges stay dark across camera angles. The broader key band
         # is deliberately weak so the dynamic specular response can move.
-        bands=[self.rng.uniform(.75,1.16) for _ in range(n)]
+        bands=[self.rng.uniform(.88,1.095) for _ in range(n)]
         for i,q in enumerate(path):
             d=(path[min(i+1,steps)]-path[max(0,i-1)]).normalized()
             t=i/steps
@@ -78,7 +78,7 @@ class Hair:
             for j in range(n):
                 angle=TAU*j/n
                 a=angle+inclination+turn*sin(4*t+phase)
-                ripple=.041*sin(4*angle+.29*sin(6*t+phase))+.021*sin(6*angle+phase-.57*t)
+                ripple=.025*sin(4*angle+.29*sin(6*t+phase))+.019*sin(6*angle+phase-.57*t)
                 # Rake broad lofts into finer sheets toward their tips.
                 if n>8:
                     ripple+=t*.062*cos(angle*3+phase+2*t)
@@ -103,9 +103,9 @@ class Hair:
             j=(ridge+offset)%n
             st=self.rng.randint(1,max(1,steps//6))
             end=steps-self.rng.randint(1,max(1,steps//9))
-            amplitude=self.rng.uniform(.0007,.00135)
+            amplitude=self.rng.uniform(.00036,.00095)
             bright=strand%3!=1
-            tone=(82,49,31) if bright and not self.girl else (67,47,54) if bright else (11,8,12)
+            tone=(69,43,30) if bright and not self.girl else (55,41,47) if bright else (11,8,12)
             strips=[]
             for i in range(st,end+1):
                 section=rows[i]
@@ -169,8 +169,9 @@ class Hair:
                 radius=(u*u+v*v)**.5
                 if radius>=1.38:continue
                 influence=min(1.,(-y-.08)/.025)
+                if not self.girl and y<-.206 and z<.074:influence*=.43+.57*min(1,abs(x)/.133)
                 eased=max(.0,1.38-radius)
-                target=radius+.71*eased*eased/(eased+.112)
+                target=radius+.565*eased*eased/(eased+.112)
                 if radius>.001:
                     scale=(target/radius-1)*influence
                     x+=(.073 if x>0 else -.073)*u*scale
@@ -179,7 +180,7 @@ class Hair:
                     # notch between the two arcs.
                     if abs(x)<.042 and z<.073:
                         t=1-abs(x)/.042
-                        z+=(.055-z)*t*t*(3-2*t)*.75*influence
+                        z+=(.048-z)*t*t*(3-2*t)*.75*influence
                     self.b.v[i]=tuple(matrix@V((x,y,z)))
         obj=finish(title,bone)
         m=obj.data
@@ -330,15 +331,79 @@ def prince(h):
         h.feather(guide,3,18)
 
 
+def edge_locks(h):
+    """Fine, staggered silhouette arcs stay free of the lashes in profile."""
+    def draw(points,tone=1.06):
+        h.lock(points,.49,8,5,tone,2,normal=(0,-1,.2),turn=.14)
+        h.wisps(points,2,7)
+    if h.girl:
+        for s in (-1,1):
+            for j in range(3):
+                # Individual curtain curls frame the temples under the crown.
+                draw([(s*(5+3*j),-164,135+j*8,4),
+                      (s*(41+5*j),-199-j*6,142+j*9,10-j),
+                      (s*(103+7*j),-197,102+11*j,8-j),
+                      (s*(150+11*j),-156,71+j*5,4),
+                      (s*(171+14*j),-138,10+27*j,2),
+                      (s*(157+28*j),-136,-17+46*j,.2)],1.17)
+            draw([(s*22,-177,158,2),(s*64,-207,166,6),
+                  (s*133,-194,143,5),(s*209,-136,62,3),
+                  (s*227,-130,1,1.56),(s*201,-108,-52,.2)])
+            draw([(s*145,-121,91,3),(s*165,-134,39,6),
+                  (s*170,-137,-37,4),(s*189,-123,-112,2),
+                  (s*192,-93,-154,1),(s*176,-81,-171,.2)])
+    else:
+        for points in [
+            [(70,-137,144,5),(56,-214,117,11),(13,-242,74,10),
+             (-58,-235,61,5),(-110,-206,67,2),(-151,-191,89,.24)],
+            [(121,-124,149,6),(106,-175,115,19),(98,-203,86,14),
+             (78,-215,67,10),(47,-223,48,5),(22,-220,39,.2)],
+            [(79,-136,148,5),(72,-202,107,15),(49,-218,71,11),
+             (24,-223,42,7),(-8,-217,31,2),(-25,-204,28,.3)],
+            [(102,-146,156,4),(118,-182,121,13),(134,-187,78,12),
+             (129,-180,42,6),(109,-175,13,1),(107,-169,5,.2)],
+            [(-34,-166,121,8),(-78,-220,93,17),(-134,-204,67,12),
+             (-182,-173,65,6),(-226,-153,97,2),(-215,-144,116,.2)],
+            [(-75,-124,162,6),(-132,-188,133,9),(-180,-158,142,8),
+             (-217,-143,180,4),(-211,-122,214,.23)],
+            [(-128,-128,115,4),(-160,-159,68,13),(-172,-139,13,6),
+             (-154,-130,-34,2),(-161,-98,-61,.21)],
+            [(62,-98,182,4),(132,-138,194,14),(188,-106,216,8),
+             (202,-96,265,3),(171,-74,307,.16)],
+            [(151,-90,119,4),(188,-138,72,8),(217,-116,56,5),
+             (261,-101,84,2),(271,-88,111,.1)]
+        ]:draw(points,1.2)
+        # Split the forelock above the bridge of the nose and break the
+        # continuous arch of the hairline across the shorter brow.
+        for guide in [
+            [(92,-176,127,7),(73,-222,91,13),(46,-235,53,9),
+             (9,-233,17,4),(-27,-213,3,.18)],
+            [(94,-183,121,4),(97,-217,89,13),(83,-236,54,7),
+             (56,-221,37,4),(25,-204,25,.26)],
+            [(-18,-194,104,7),(-36,-236,81,11),(-78,-226,63,7),
+             (-125,-192,40,5),(-156,-164,20,.18)],
+            [(-63,-171,134,5),(-105,-203,91,9),(-125,-185,44,7),
+             (-149,-161,-6,3),(-167,-132,-14,.21)]
+        ]:
+            h.lock(guide,.48,8,5,1.22,2,normal=(0,-1,.26))
+    # Sparser wisps catch rim light without outlining the entire mass.
+    for s in (-1,1):
+        for j in range(3):
+            h.wisps([(s*102,21,159,6),(s*(155+j*8),-70,154-j*9,20),
+                     (s*(199+j*6),-58,92-j*13,11),(s*225,-42,38-j*26,7),
+                     (s*(230+j*7),-14,70-j*31,.21)],2,16)
+
 def coiffe(b,finish,girl):
     h=Hair(b,girl)
     if girl:
         princess(h)
+        edge_locks(h)
         h.bind(finish,'Aurora • gathered locks','Head')
         ponytail(h)
         h.bind(finish,'Ponytail • drifting silk','Ponytail')
     else:
         prince(h)
+        edge_locks(h)
         h.bind(finish,'Zephyr • swept layers','Head')
 
 
@@ -442,7 +507,7 @@ def ponytail(h):
                          hgt+99*z+47*lag+67*t*reach,w))
         h.lock(base,.49,13,5,1.+.11*z,3,normal=(0,-1,.32),turn=.45)
         h.feather(base,3,38)
-        if j%2==0:h.wisps(base,2,38)
+        if j%2==0:h.wisps(base,3,43)
     # A few intentional silhouette curves stand away from the denser mass.
     for strand in [
         [(56,148,190,8),(139,177,339,17),(262,211,315,15),(379,234,123,15),

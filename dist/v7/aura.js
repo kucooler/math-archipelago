@@ -40,6 +40,7 @@ export function lanterns(scene){
       void main(){
         float d=dot(st,st);
         gl_FragColor=vec4(1.,.55,.13,.57*exp(-4.7*d)+.46*exp(-22.*d));
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
       }`
   }))
   scene.add(glow)

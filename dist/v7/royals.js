@@ -1,10 +1,11 @@
+import {simplifyPasses} from './shadows.js'
 import {expression} from './expression.js'
 import {inertia} from './inertia.js'
-import {wings} from "./aura.js"
+import {wings} from "./aura.js?v=10"
 import * as T from '../three.min.js'
 import {performer} from '../stage.js'
-import {relic} from './relics.js'
-import {shade} from './silk.js?v=9'
+import {relic} from './relics.js?v=10'
+import {shade} from './silk.js?v=10'
 import {gait,turn,escort} from '../movement.js'
 import {step,canWalk} from './path.js'
 
@@ -18,7 +19,8 @@ function shadow(){
     vertexShader:`varying vec2 st;
       void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 st;
-      void main(){gl_FragColor=vec4(.14,.09,.24,.49*pow(max(0.,1.-dot(st,st)),2.));}`
+      void main(){gl_FragColor=vec4(.14,.09,.24,.49*pow(max(0.,1.-dot(st,st)),2.));
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));}`
   }))
   plane.rotation.x=-PI/2
   return plane
@@ -47,6 +49,7 @@ function prince(scene,asset,girl,lite){
     o.frustumCulled=true
     if(/^(Expression|Iris Enamel|Gossamer)$/.test(m.name)||
        lite&&/^(Filigree|Jade|Pigment)$/.test(m.name))o.castShadow=false
+    simplifyPasses(o,lite)
     if(m.name==='Hair Ink')o.geometry.computeTangents()
     if(themed.has(m))return
     themed.add(m)

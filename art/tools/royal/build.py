@@ -1,4 +1,4 @@
-"""Rebuild both V9 royal characters with Blender 4.5 in background mode."""
+"""Rebuild both V10 royal characters with Blender 4.5 in background mode."""
 import sys
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]

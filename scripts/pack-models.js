@@ -155,7 +155,10 @@ async function pack(doc,name,path,sourceSize){
         const src=attr.getArray(),out=new src.constructor(count*dim)
         // Rigid garments use ~0.06 mm steps. Keep the face two times
         // finer to preserve the space between the lids and the cornea.
-        const scale=key==='POSITION'?(p.listTargets().length&&item===p?32768:16384):item!==p&&key==='NORMAL'?128:0
+        // Skin path lengths are smooth, bounded scalars. Nine bits of precision
+        // preserve sub-millimetre precision over most of the scatter range.
+        const field=key==='TEXCOORD_0'&&p.getMaterial()?.getName()==='Apricot'
+        const scale=field?512:key==='POSITION'?(p.listTargets().length&&item===p?32768:16384):item!==p&&key==='NORMAL'?128:0
         for(let i=0;i<remap.length;i++)if(remap[i]<count){
           for(let j=0;j<dim;j++){
             const v=src[i*dim+j]

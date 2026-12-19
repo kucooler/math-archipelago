@@ -1,6 +1,6 @@
 import * as T from '../three.min.js'
-import {garden} from './scene.js?v=9'
-import {twins} from './royals.js?v=9'
+import {garden} from './scene.js?v=10'
+import {twins} from './royals.js?v=10'
 import {clamp,boom,location} from './path.js'
 
 const V=T.Vector3,blend=(rate,dt)=>1-Math.exp(-rate*dt)
@@ -207,6 +207,7 @@ export function experience(renderer,assets,lite){
     update(t,dt,opening?look:pivot,greeting,!!closeup||portrait===2)
   }
   return {scene,camera,pair,resize,tick,swap,orbit,action,frame,skip,explore,compose,inspect,
+    get focalDistance(){return opening?camera.position.distanceTo(look):camera.position.distanceTo(pivot)},
     get closeup(){return !!closeup},
     get portrait(){return portrait},
     get opening(){return opening},

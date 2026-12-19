@@ -437,6 +437,7 @@ function spiritMist(group,clock){
           glow+=vec3(.85,.2,.15)*exp(-d*d*23.);
         }
         gl_FragColor=vec4(glow,brightness*alpha);
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
       }`
   })
   material.forceSinglePass=true

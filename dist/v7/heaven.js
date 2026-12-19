@@ -7,7 +7,7 @@ function seed(n){
   return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)
 }
 
-// The sky shaders output display colours, as do the other unlit effects.
+// Paint the sky in display colours, then linearise it for the lens.
 const atmosphere=`
 uniform vec3 sun;
 uniform float time;
@@ -91,8 +91,10 @@ function sky(scene,env){
         col=mix(col,floorCloud,smoothstep(-.04,.2,-h));
       }
       gl_FragColor=vec4(col,1.);
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
     }`
   }))
+  scene.userData.sun=env.sun.value
   // Compose for the narrower iPad field of view on resize. Keep the solar
   // direction fixed in world space as the camera orbits or zooms.
   let aspect
@@ -162,6 +164,7 @@ function banks(scene,env,atlas,reduced){
         col+=vec3(.176,.141,.106)*pow(edge,2.);
         col=mix(col,vec3(.933,.867,.957),.14*haze);
         gl_FragColor=vec4(col,c.a*smoothstep(2.8,10.,length(v))*smoothstep(.085,.365,height));
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
       }`
   })
   const rings=[
@@ -443,6 +446,7 @@ function peaks(scene,env,reduced){
         mist+=(1.-mist)*max(shelf*.857,sea*sea*.883);
         vec3 fog=mix(vec3(.685,.736,.914),vec3(.878,.743,.796),pow(h,12.));
         gl_FragColor=vec4(mix(col,fog,mist),1.-smoothstep(1.93,5.38,kinds.z));
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
       }`
   })
   for(const [i,range] of ranges.entries()){

@@ -29,6 +29,16 @@ async function assets(lite=false){
       if(o.isBone)bones++
       if(!o.isMesh)return
       if(o.material.map?.image?.width>=1024)maps++
+      if(o.material.name==='Apricot'){
+        const {position,uv}=o.geometry.attributes
+        assert.equal(uv.count,position.count)
+        assert.ok(uv.array.every(c=>c>=0&&c<=1))
+        let min=1,max=0
+        for(let i=0;i<uv.count;i++){
+          min=Math.min(min,uv.getX(i));max=Math.max(max,uv.getX(i))
+        }
+        assert.ok(max-min>.12,'light path lengths must vary across skin')
+      }
       for(const key in o.morphTargetDictionary)expressions.add(key)
       if(!name.startsWith('Prince'))setTriangles+=o.geometry.index.count/3
       meshes++
@@ -322,4 +332,79 @@ test('turn, acceleration and braking affect secondary joints without cumulative 
   }
   motion.restore()
   for(const [i,q] of bind.entries())assert.ok(q.angleTo(joints[i].quaternion.clone().normalize())<.00001)
+})
+
+test('the depth and reflection passes use a smaller index, leaving the main pass intact',async()=>{
+  const {simplifyPasses}=await import('../dist/v7/shadows.js')
+  const geometry=new T.SphereGeometry(.31,68,48)
+  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial())
+  const main=geometry.index
+  mesh.castShadow=true
+  simplifyPasses(mesh,true)
+  mesh.onBeforeShadow()
+  const proxy=geometry.index
+  assert.ok(proxy.count<main.count*.85&&proxy.count>0)
+  assert.ok(proxy.array.every(i=>i<geometry.attributes.position.count))
+  mesh.onAfterShadow()
+  assert.equal(geometry.index,main)
+  mesh.onBeforeRender(null,null,{userData:{jadeReflection:true}})
+  assert.equal(geometry.index,proxy)
+  mesh.onAfterRender()
+  assert.equal(geometry.index,main)
+})
+
+test('optics resize with the drawing buffer, switch precision and restore the previous target',async()=>{
+  const {lens}=await import('../dist/v7/lens.js')
+  for(const [lite,supported] of [[true,true],[false,false],[false,true]]){
+    const previous={},seen=[]
+    let current=previous,width=1024,height=768,fail=false
+    const renderer={
+      extensions:{has:()=>supported},
+      getDrawingBufferSize:out=>out.set(width,height),
+      getRenderTarget:()=>current,
+      setRenderTarget:target=>{current=target},
+      compileAsync:async()=>assert.ok(current.depthTexture),
+      render(obj){
+        if(fail)throw Error('interrupted')
+        seen.push([current.width,current.height])
+        if(current===previous){
+          assert.equal(obj.material.uniforms.focus.value,.79)
+          assert.equal(obj.material.uniforms.texel.value.x,1/width)
+        }
+      }
+    }
+    const scene=new T.Scene(),camera=new T.PerspectiveCamera()
+    const film=lens(renderer,lite)
+    assert.equal(film.hdr,supported&&!lite)
+    await film.prepare(scene,camera)
+    assert.equal(current,previous)
+    for(const size of [[1024,768],[768,1024],[579,911]]){
+      ;[width,height]=size
+      film.render(scene,camera,.79)
+      assert.equal(current,previous)
+      assert.equal(seen.length,4)
+      assert.deepEqual(seen[0],size)
+      assert.equal(seen[1][0],Math.ceil(width/(lite?3:2)))
+      assert.ok(seen[1][1]>seen[2][1])
+      seen.length=0
+    }
+    fail=true
+    assert.throws(()=>film.render(scene,camera,.79),/interrupted/)
+    assert.equal(current,previous)
+    film.dispose()
+  }
+})
+
+test('the hair atlas is shared and mipmapped, with independent pigment, tilt and sheen',async()=>{
+  const {filaments}=await import('../dist/v7/filaments.js')
+  const atlas=filaments()
+  assert.equal(atlas,filaments())
+  assert.equal(atlas.generateMipmaps,true)
+  assert.equal(atlas.minFilter,T.LinearMipmapLinearFilter)
+  const data=atlas.image.data
+  for(let c=0;c<3;c++){
+    const values=new Set()
+    for(let i=c;i<data.length;i+=4)values.add(data[i])
+    assert.ok(values.size>100)
+  }
 })

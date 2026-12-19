@@ -7,6 +7,7 @@ export function stonework(scene,lite){
   const project={value:new T.Matrix4()}
   const surface=new T.WebGLRenderTarget(lite?256:512,lite?160:320)
   const glass=new T.PerspectiveCamera()
+  glass.userData.jadeReflection=true
   const up=new T.Vector3(0,1,0),target=new T.Vector3(),clip=new T.Vector4()
   const plane=new T.Plane(up,-.026)
   const q=new T.Vector4(),origin=new T.Vector3()

@@ -1,8 +1,9 @@
-import {stonework} from './nephrite.js?v=9'
-import {lanterns} from "./aura.js"
+import {simplifyPasses} from './shadows.js'
+import {stonework} from './nephrite.js?v=10'
+import {lanterns} from "./aura.js?v=10"
 import {blossom,peachFrame} from "./blossoms.js"
 import * as T from '../three.min.js'
-import {heaven,sunrise} from './heaven.js'
+import {heaven,sunrise} from './heaven.js?v=10'
 import {hallOffset,hallRise,gateWidth,gateHeight} from './path.js'
 import {spirits} from './spirits.js'
 
@@ -54,6 +55,7 @@ function water(scene,model){
         float fresnel=pow(1.-normalize(cameraPosition-world).y,3.);
         vec3 c=mix(vec3(.06,.69,.74),vec3(.72,.92,1.),fresnel);
         gl_FragColor=vec4(c+a,clamp(.28+fresnel*.35+a*.7,.0,.91));
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(max(gl_FragColor,vec4(0.))));
       }`
   }))
   pond.rotation.x=-Math.PI/2
@@ -111,6 +113,7 @@ export function garden(renderer,assets,reduced=false){
       if(!o.isMesh)return
       o.castShadow=name!=='Tiantai'
       o.receiveShadow=name!=='Tiantai'
+      simplifyPasses(o,reduced)
       const m=o.material
       stone.finish(m,name==='Nantian')
       if(m.name==='Filigree'){m.metalness=.3;m.roughness=.34}

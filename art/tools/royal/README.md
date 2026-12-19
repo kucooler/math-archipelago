@@ -1,6 +1,6 @@
 # 天宫云阙 · 双主角
 
-在 Blender 4.5 LTS 中直接打开 `art/blender/Prince.blend` 或 `art/blender/Princess.blend` 即可编辑。角色朝向 Blender 的 −Y 轴，场景以米为单位。纹样贴图已打包在工程中。V9 沿用步态解算与部分权重函数。`likeness.py` 塑造面部、眼睑和口型，`tresses.py` 生成发束与冠饰，`regalia.py` 制作服装、刺绣 UV、手指和飘带。`embroidery.png` 是本项目生成的龙凤纹样图集，打包进源文件，在 GLB 中使用 JPEG。
+在 Blender 4.5 LTS 中直接打开 `art/blender/Prince.blend` 或 `art/blender/Princess.blend` 即可编辑。角色朝向 Blender 的 −Y 轴，场景以米为单位。纹样贴图已打包在工程中。V10 沿用步态解算与部分权重函数。`likeness.py` 塑造面部、眼睑和口型，`tresses.py` 生成发束与冠饰，`regalia.py` 制作服装、刺绣 UV、手指和飘带。`embroidery.png` 是本项目生成的龙凤纹样图集，打包进源文件，在 GLB 中使用 JPEG。
 
 ## 在 Mac 上重建
 
@@ -16,6 +16,12 @@ npm run pack-models -- Prince Princess
 - 只重建一人时，给第一条构建命令加环境变量 `ONLY=Prince` 或 `ONLY=Princess`。
 - 要输出正面和背面渲染，把 `SKIP_PORTRAITS=1` 换成 `PORTRAIT_DIR=art/previews SAMPLES=8`。设置 `FRONT_ONLY=1` 可只输出正面。
 - 检查脚本逐帧报告十一段动画中选定网格之间的相交情况。它检查衣摆与腿、鞋、手，飘带与手、腿，头部与部分挂饰等组合。手工修改权重后还应查看快速转身与动作过渡。
+
+## V10 模型与光照数据
+
+- `likeness.py` 中的 `scatter_field` 从皮肤每个顶点向内部投射五条射线，用中位距离估算局部厚度。皮肤网格的 UV 记录归一化光程和有符号曲率。请保留名为 `Thickness and curvature` 的 UV 层。改动脸或耳朵轮廓后应重新计算。
+- `tresses.py` 中的 `edge_locks` 定义额头、鬓角与头顶的细束。发束上的 `Fiber direction` UV 用于计算切线，`Filaments` 顶点颜色控制底色。游戏还会生成一张共享发丝纹理，用不同通道调节色素、反光方向与强度。在 Blender 中修改时，先检查曲线和轮廓，再到游戏内检查反光。
+- 近景测试建议先复查两人抬头和闭眼时的发际线，再拖动镜头检查逆光下的耳廓、额发与马尾。面部网格的光照参数位于 `dist/v7/silk.js`，镜头柔光和皮肤的屏幕空间扩散位于 `dist/v7/lens.js`。
 
 ## 动画与表情
 

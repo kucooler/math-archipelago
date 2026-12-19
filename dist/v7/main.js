@@ -1,6 +1,7 @@
 import * as T from '../three.min.js'
-import {experience} from './world.js?v=9'
-import {interfaceFor} from './interface.js?v=9'
+import {lens} from './lens.js?v=10'
+import {experience} from './world.js?v=10'
+import {interfaceFor} from './interface.js?v=10'
 import {family} from './family.js'
 
 const $=s=>document.querySelector(s)
@@ -35,7 +36,7 @@ async function assets(){
   async function load(name){
     const reduced=prefs.lite&&!name.startsWith('Prince')
     const url=name==='cloud'?'cumulus.webp':(reduced?'lite/':'')+name+'.glb'
-    const response=await fetch(new URL(url+"?v=9",import.meta.url),{signal:abort.signal})
+    const response=await fetch(new URL(url+"?v=10",import.meta.url),{signal:abort.signal})
     if(!response.ok)throw Error(url+' '+response.status)
     let model
     if(name==='cloud'){
@@ -63,7 +64,7 @@ async function enter(){
   }
   let renderer
   try{
-    renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+    renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
   }catch{
     fail('此设备未能启动 WebGL 2，请开启硬件加速或更新浏览器。')
     return
@@ -76,6 +77,7 @@ async function enter(){
   if(stopped)return
   $('#loadText').textContent='正在点亮云桥与宫灯'
   const game=experience(renderer,data,prefs.lite)
+  const film=lens(renderer,prefs.lite)
   let factor=1
   function resize(){
     const w=innerWidth,h=innerHeight
@@ -89,9 +91,9 @@ async function enter(){
   const ui=interfaceFor(game,budget,prefs)
   game.tick(1/120)
   await paint()
-  await renderer.compileAsync(game.scene,game.camera)
+  await film.prepare(game.scene,game.camera)
   $('#meter').value=95
-  renderer.render(game.scene,game.camera)
+  film.render(game.scene,game.camera,game.focalDistance)
   await paint()
   $('#meter').value=100
   await paint()
@@ -119,7 +121,7 @@ async function enter(){
     const [x,z]=ui.axes()
     game.tick(Math.min(ms*.001,.09),x,z)
     ui.refresh()
-    renderer.render(game.scene,game.camera)
+    film.render(game.scene,game.camera,game.focalDistance)
     span+=ms;frames++
     if(span>2600){
       const fps=frames*1000/span
