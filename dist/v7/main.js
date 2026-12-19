@@ -1,6 +1,6 @@
 import * as T from '../three.min.js'
-import {experience} from './world.js'
-import {interfaceFor} from './interface.js'
+import {experience} from './world.js?v=9'
+import {interfaceFor} from './interface.js?v=9'
 import {family} from './family.js'
 
 const $=s=>document.querySelector(s)
@@ -33,8 +33,9 @@ async function assets(){
   const timer=setTimeout(()=>abort.abort(),90000)
   let done=0
   async function load(name){
-    const url=name==='cloud'?'cumulus.webp':name+'.glb'
-    const response=await fetch(new URL(url+"?v=8",import.meta.url),{signal:abort.signal})
+    const reduced=prefs.lite&&!name.startsWith('Prince')
+    const url=name==='cloud'?'cumulus.webp':(reduced?'lite/':'')+name+'.glb'
+    const response=await fetch(new URL(url+"?v=9",import.meta.url),{signal:abort.signal})
     if(!response.ok)throw Error(url+' '+response.status)
     let model
     if(name==='cloud'){

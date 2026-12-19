@@ -116,7 +116,7 @@ async function pack(doc,name,path,sourceSize){
       const dye=p.getAttribute('COLOR_0')
       if(!dye)continue
       const label=p.getMaterial().getName()
-      const amount=label==='Iris Enamel'?.23:label==='Expression'?.29:label==='Hair Ink'?.81:label==='Apricot'?.85:.69
+      const amount=label==='Iris Enamel'?.21:label==='Expression'?.23:label==='Hair Ink'?.87:label==='Apricot'?.44:.69
       rigid.push({p:p.getAttribute('POSITION').getArray(),n:p.getAttribute('NORMAL').getArray(),index:p.getIndices().getArray(),
         rgba:dye.getArray(),channels:dye.getElementSize(),amount})
     }

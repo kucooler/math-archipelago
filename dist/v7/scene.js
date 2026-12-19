@@ -1,4 +1,4 @@
-import {stonework} from './nephrite.js'
+import {stonework} from './nephrite.js?v=9'
 import {lanterns} from "./aura.js"
 import {blossom,peachFrame} from "./blossoms.js"
 import * as T from '../three.min.js'
@@ -121,10 +121,18 @@ export function garden(renderer,assets,reduced=false){
   }
   const ripple=water(scene,assets.Yaochi.scene),drift=petals(scene,reduced)
   const animals=spirits(scene,reduced)
-  function update(t,dt,target,greeting){
+  let shadowAt=-1
+  renderer.shadowMap.autoUpdate=!reduced
+  function update(t,dt,target,greeting,portrait){
     boughs(t,greeting)
-    stone.tick(t)
-    light(target)
+    stone.tick(t,portrait)
+    if(!reduced||t>=shadowAt){
+      light(target)
+      if(reduced){
+        renderer.shadowMap.needsUpdate=true
+        shadowAt=t+1/30-.00001
+      }
+    }
     sky(t);ripple(t);drift(t);animals.update(t,dt)
   }
   return {scene,animals,update}

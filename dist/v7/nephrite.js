@@ -22,12 +22,12 @@ export function stonework(scene,lite){
   field.needsUpdate=true
   const grain={value:field}
   const white=new T.Color(0xffefdc)
-  let last=-10
+  let last=-10,portrait=false
   scene.onBeforeRender=(r,s,camera)=>{
     if(camera===glass)return
     const eye=camera.position
     amount.value=T.MathUtils.smoothstep(eye.z,13,19)*(1-T.MathUtils.smoothstep(eye.y,3,5))
-    if(eye.y<.16||amount.value<=0){amount.value=0;return}
+    if(portrait||eye.y<.16||amount.value<=0){amount.value=0;return}
     if(clock.value-last<(lite?.55:.26)&&origin.distanceToSquared(eye)<.64)return
     last=clock.value
     origin.copy(eye)
@@ -50,12 +50,14 @@ export function stonework(scene,lite){
     clip.multiplyScalar(2/clip.dot(q))
     m[2]=clip.x;m[6]=clip.y;m[10]=clip.z+1;m[14]=clip.w
     const previous=r.getRenderTarget(),shadow=r.shadowMap.autoUpdate,bg=scene.background
+    const pending=r.shadowMap.needsUpdate
     const omit=scene.children.filter(o=>o.visible&&o.userData.skipReflection)
     try{
       for(const obj of omit)obj.visible=false
       scene.background=white
       reflection.value=null
       r.shadowMap.autoUpdate=false
+      r.shadowMap.needsUpdate=false
       r.setRenderTarget(surface)
       r.render(scene,glass)
     }finally{
@@ -63,6 +65,7 @@ export function stonework(scene,lite){
       reflection.value=surface.texture
       scene.background=bg
       r.shadowMap.autoUpdate=shadow
+      r.shadowMap.needsUpdate=pending
       for(const obj of omit)obj.visible=true
     }
   }
@@ -148,5 +151,5 @@ export function stonework(scene,lite){
       `)
     }
   }
-  return {finish,tick:t=>clock.value=t}
+  return {finish,tick(t,tight){clock.value=t;portrait=tight}}
 }

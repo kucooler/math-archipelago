@@ -1,6 +1,6 @@
 # 天宫云阙 · 双主角
 
-在 Blender 4.5 LTS 中直接打开 `art/blender/Prince.blend` 或 `art/blender/Princess.blend` 即可编辑。角色朝向 Blender 的 −Y 轴，场景以米为单位。纹样贴图已打包在工程中。V8 沿用步态解算与部分权重函数。`likeness.py` 塑造面部、眼睑和口型，`tresses.py` 生成发束与冠饰，`regalia.py` 制作服装、刺绣 UV、手指和飘带。`embroidery.png` 是本项目生成的龙凤纹样图集，打包进源文件，在 GLB 中使用 JPEG。
+在 Blender 4.5 LTS 中直接打开 `art/blender/Prince.blend` 或 `art/blender/Princess.blend` 即可编辑。角色朝向 Blender 的 −Y 轴，场景以米为单位。纹样贴图已打包在工程中。V9 沿用步态解算与部分权重函数。`likeness.py` 塑造面部、眼睑和口型，`tresses.py` 生成发束与冠饰，`regalia.py` 制作服装、刺绣 UV、手指和飘带。`embroidery.png` 是本项目生成的龙凤纹样图集，打包进源文件，在 GLB 中使用 JPEG。
 
 ## 在 Mac 上重建
 
@@ -19,6 +19,10 @@ npm run pack-models -- Prince Princess
 
 ## 动画与表情
 
-伊泽的游戏骨架有 59 根骨骼，麦琪有 64 根，额外控制马尾与两侧垂饰。`Welcome` 是开场合影动作，手势由 `welcome.py` 求解。进入探索后与待机或步态混合。手指各有两节独立关节。腰间飘带分为 `Silk` 和 `Ribbon` 两组三节链，动态从根部逐节延迟。裙摆和后襟使用 `Front` 与 `Train`，跑步时还会随抬脚跟的相位额外扬起。
+`drape.py` 用发束纵向 UV 为额发和后颈分配权重。麦琪的高马尾从 `Ponytail` 连到 `Plume1–3`。动作编辑器中的循环已包含基础摆动。游戏的 `dist/v7/inertia.js` 在每次采样动作后，按速度变化、转向、垂直位移与步相叠加阻尼响应。下一次采样前恢复姿态。试衣时请同时查看侧面、跑步和减速后的几帧。
+
+`dist/v7/expression.js` 负责视线跟随、面颊和口型的过渡。`silk.js` 使用发束的 UV 与切线计算方向性反光。眼睑网格的 UV 中存有原始皮肤法线的横、纵分量，请保留这些数据。看向镜头、实时染色和加速后的摆动需要在游戏内检查。
+
+伊泽的游戏骨架有 62 根骨骼，麦琪有 70 根，额外控制马尾与两侧垂饰。`Welcome` 是开场合影动作，手势由 `welcome.py` 求解。进入探索后与待机或步态混合。手指各有两节独立关节。腰间飘带分为 `Silk` 和 `Ribbon` 两组三节链，动态从根部逐节延迟。裙摆和后襟使用 `Front` 与 `Train`，跑步时还会随抬脚跟的相位额外扬起。
 
 两个角色各有 41 个表情名称，分布于多个面部网格。调同名表情时需对所有相关网格同步赋值。眼睛、眉毛的独立控制使用 L 和 R 后缀。唇形可选 `VowelA`、`VowelE`、`VowelI`、`VowelO`、`VowelU`，或用 `Smile`、`Grin`、`SoftSmile`、`SmirkL`、`SmirkR` 等控制表情。同一部位的多种口型适合交叉渐变，权重和控制在 1 以内。

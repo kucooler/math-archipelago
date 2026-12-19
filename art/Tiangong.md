@@ -21,7 +21,7 @@ Blender 的坐标 (X, Y, Z) 对应游戏的 (X, Z, −Y)，单位为米。角色
 
 1. 在源工程里另存工作副本。选中对应的模型网格，角色还要选骨架。排除摄影棚、相机、灯光和背景台。保留骨骼、材质、形态键、动作和锦鲤节点的名称。
 2. 导出 glTF Binary (.glb)，启用仅选中对象和 +Y 向上。角色携带 UV、纹理、蒙皮、形态键，并按 NLA Tracks 导出十一段动画。建筑关闭动画和 UV，保留材质和法线。从各个独立工程导出静态几何。保留七尾鱼的旋转中心及南天门物体的 `Gate_` 前缀。总装和 Three.js 分别处理南天门缩放、天台与主殿偏移，切勿导出已经挪过位置的总装再套用一次。
-3. 覆盖 `dist/v7/` 下对应名称的 GLB。在仓库根目录运行 `npm ci`，再执行 `npm run pack-models -- Prince`，把 Prince 换成刚导出的模型名。可以在一条命令中列出多个名字。打包器会跳过已经压缩的文件。
+3. 覆盖 `dist/v7/` 下对应名称的 GLB。在仓库根目录运行 `npm ci`，再执行 `npm run pack-models -- Prince`，把 Prince 换成刚导出的模型名。可以在一条命令中列出多个名字。打包器会跳过已经压缩的文件。改动建筑后再运行 `npm run pack-mobile`，从四份打包后的场景生成 `dist/v7/lite/`。只改角色时无需执行这一步。
 4. 执行 `npm test` 和 `npm start`，浏览器打开 [http://localhost:3000/v7/](http://localhost:3000/v7/)。改变地形、门和立柱位置时同步调整 `dist/v7/path.js` 的行走及镜头边界。
 
 ## 从脚本重建
@@ -38,8 +38,21 @@ SKIP_PORTRAITS=1 "$BLENDER" -b --python-exit-code 1 -P art/tools/royal/build.py
 "$BLENDER" -b --python-exit-code 1 -P art/tools/v7_assembly.py
 "$BLENDER" -b --python-exit-code 1 -P art/tools/royal/motion_probe.py
 npm run pack-models -- Nantian Yaochi Lingxiao Tiantai Prince Princess
+npm run pack-mobile
 npm test
 ```
+
+## V9 画面检查
+
+[面部对照](previews/Faces-V9.png) 的左栏为概念图裁切，中、右栏采用相同的独立角色机位，分别加载 V8 和 V9 游戏模型。[动作分解](previews/Motion-V9.png) 使用相同的侧机位和速度输入。站立、走跑和刹车的响应见 [V9 游戏演示](previews/Tiangong-V9.mp4)。演示使用流畅画质，省略了部分过场，视频编码为每秒 20 帧。
+
+两档共用人物模型。六个 GLB 的总大小在精细档约 21.62 MB，在流畅档约 16.31 MB。对相同的 768 × 1024 竖屏路线，离屏 WebGL 2 的主画面统计如下。这里记录的是 Three.js 每次主画面绘制提交的三角形数，不含反射和阴影等额外绘制。设备帧率需在真实浏览器和硬件上测量。
+
+| 机位 | V8 流畅 | V9 流畅 |
+| --- | ---: | ---: |
+| 莲台合影 | 1,274,829 | 910,308 |
+| 云桥南天门前 | 1,205,511 | 843,306 |
+| 殿内特写 | 834,522 | 622,787 |
 
 ## 游戏里的实时效果
 

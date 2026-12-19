@@ -1,6 +1,6 @@
 import * as T from '../three.min.js'
-import {garden} from './scene.js'
-import {twins} from './royals.js'
+import {garden} from './scene.js?v=9'
+import {twins} from './royals.js?v=9'
 import {clamp,boom,location} from './path.js'
 
 const V=T.Vector3,blend=(rate,dt)=>1-Math.exp(-rate*dt)
@@ -12,7 +12,7 @@ const focus=sweep([[-13,6.3,20],[-7,6.8,20],[1,7.3,15],[0,14.1,-21],
 export const filmLength=9
 export function experience(renderer,assets,lite){
   const {scene,animals,update}=garden(renderer,assets,lite)
-  const pair=twins(scene,assets)
+  const pair=twins(scene,assets,lite)
   const camera=new T.PerspectiveCamera(49,1,.055,370)
   const pivot=new V(0,.855,30),want=new V(),arm=new V(),mid=new V(),look=new V()
   let yaw=0,pitch=.022,distance=2.192,reach=2.192,angle=0,tilt=pitch
@@ -143,6 +143,12 @@ export function experience(renderer,assets,lite){
     if(hero.distanceToSquared(friend)<12)want.lerp(friend,side)
     if(!walking&&!portrait&&!casting)want.x=.018
     want.y=hero.y+(tight?(pair.active?1.366:1.231):portrait?.86:casting?1.49:walking?1.19:.855)
+    // At a low side angle keep the ankles and the crown in the frame together.
+    if(walking&&!portrait&&!casting&&!tight){
+      const sideView=(1-T.MathUtils.smoothstep(Math.abs(pitch),.06,.26))*
+                     (1-T.MathUtils.smoothstep(distance,2.9,4.18))
+      want.y-=.32*sideView
+    }
     if(closeup){
       want.copy(closeup.body.position)
       want.y+=closeup===pair.actors[1]?1.40:1.278
@@ -166,6 +172,12 @@ export function experience(renderer,assets,lite){
     // Raise the eye over low rails and the lamp behind the spawn point.
     if(camera.position.z>30&&Math.hypot(camera.position.x,camera.position.z-30)>4.7)
       camera.position.y=Math.max(camera.position.y,2.31)
+    // Follow low orbit shots over the lanterns without snapping the camera
+    // back and forth at every post. Fade the clearance at both bridge ends.
+    const end=camera.position
+    const overBridge=T.MathUtils.smoothstep(end.z,10.5,12.5)*(1-T.MathUtils.smoothstep(end.z,25.8,28.5))
+    const across=T.MathUtils.smoothstep(Math.abs(end.x),1.32,1.96)
+    end.y+=Math.max(0,2.31-end.y)*across*overBridge
     camera.lookAt(pivot)
     const lens=casting?10:!walking&&!portrait&&!closeup?openingLens():motion>2.8?4:0
     widen+=(lens-widen)*blend(6,dt)
@@ -183,13 +195,16 @@ export function experience(renderer,assets,lite){
     magic=Math.max(0,magic-dt)
     switched=Math.max(0,switched-dt)
     pose=Math.max(0,pose-dt)
+    for(const actor of pair.actors){
+      actor.express.focus(angle-actor.body.rotation.y,tilt,actor===closeup||portrait===2&&pair.hero===actor)
+    }
     const steps=Math.ceil(dt/.032)
     for(let k=0;k<steps;k++)pair.tick(dt/steps,x,z,yaw,pose>0?yaw:null,!walking&&!portrait&&!magic&&!pose)
     if(opening)film(dt)
     else follow(dt,moving)
     const front=!walking&&!closeup&&!portrait&&!magic&&!pose&&(!opening||time>filmLength-.59)&&Math.cos(angle)>.984&&reach<2.55
     greeting+=((front?1:0)-greeting)*blend(16,dt)
-    update(t,dt,opening?look:pivot,greeting)
+    update(t,dt,opening?look:pivot,greeting,!!closeup||portrait===2)
   }
   return {scene,camera,pair,resize,tick,swap,orbit,action,frame,skip,explore,compose,inspect,
     get closeup(){return !!closeup},

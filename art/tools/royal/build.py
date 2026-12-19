@@ -1,4 +1,4 @@
-"""Rebuild both V7 royal characters with Blender 4.5 in background mode."""
+"""Rebuild both V9 royal characters with Blender 4.5 in background mode."""
 import sys
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]
@@ -10,6 +10,7 @@ from likeness import complexion
 from regalia import *
 from tresses import coiffe,crown
 from welcome import greeting
+from drape import comb,dress_skeleton,flutter
 
 def build_student(girl):
     sc=reset()
@@ -51,7 +52,7 @@ def build_student(girl):
     bones={'Hips':((0,0,hip),(0,0,hip+.093),None),
         'Spine':((0,0,hip+.093),(0,0,shoulder),'Hips'),
         'Head':((0,0,shoulder),(0,0,z0+.21),'Spine')}
-    if girl:bones['Ponytail']=((.036,.093,z0+.138),(.318,.214,z0-.097),'Head')
+    dress_skeleton(bones,girl,z0)
     sides=[(-1,'.R'),(1,'.L')]
     for s,end in sides:
         x=.086*s
@@ -87,6 +88,7 @@ def build_student(girl):
         obj.vertex_groups.new(name=label).add(range(len(obj.data.vertices)),1,'REPLACE')
         tailor_weights(obj,label,hip,knee,bones,girl)
         articulate(obj,label,bones)
+        comb(obj,label,z0)
         weave_uvs(obj,girl,hip,shoulder)
         obj.parent=rig
         obj.modifiers.new('Pose','ARMATURE').object=rig
@@ -124,6 +126,7 @@ def build_student(girl):
             cloth_pose(motion,label,p)
             robe_flex(motion,girl,label,p)
             motion.update(wind_pose(label,p,girl))
+            motion.update(flutter(label,p,girl))
             if label=="Welcome":offset=greeting(motion,bones,girl,p)
             for joint in rig.pose.bones:
                 basis=joint.bone.matrix_local.to_quaternion()

@@ -1,8 +1,10 @@
+import {expression} from './expression.js'
+import {inertia} from './inertia.js'
 import {wings} from "./aura.js"
 import * as T from '../three.min.js'
 import {performer} from '../stage.js'
 import {relic} from './relics.js'
-import {shade} from './silk.js'
+import {shade} from './silk.js?v=9'
 import {gait,turn,escort} from '../movement.js'
 import {step,canWalk} from './path.js'
 
@@ -22,24 +24,34 @@ function shadow(){
   return plane
 }
 
-function prince(scene,asset,girl){
+function prince(scene,asset,girl,lite){
   const player=performer(asset),body=player.avatar
   const flutter=wings(scene,girl)
   const prop=relic(girl),pool=shadow(),hand=body.getObjectByName(girl?'HandR':'HandL'),anchor=new T.Vector3()
   const faces=[],fabrics=new Map()
   const themed=new Set()
+  const head=body.getObjectByName('Head'),centre=new T.Vector3()
+  const portraitBounds=new T.Sphere(centre,.49)
+  const bodyBounds=new T.Sphere(new T.Vector3(0,.96,0),1.6)
   scene.add(body,pool,prop)
   body.position.set(girl?1.061:-.975,0,30)
   body.rotation.y=girl?-.596:.592
+  const motion=inertia(body,player,girl)
   body.traverse(o=>{
     if(!o.isMesh)return
     if(o.morphTargetDictionary)faces.push(o)
     const m=o.material
+    // Never derive the culling volume from a single frame of skinned vertices.
+    // Eye, face and brow pieces follow the head even in a jump or a deep bow.
+    o.boundingSphere=o.morphTargetDictionary?portraitBounds:bodyBounds
+    o.frustumCulled=true
+    if(/^(Expression|Iris Enamel|Gossamer)$/.test(m.name)||
+       lite&&/^(Filigree|Jade|Pigment)$/.test(m.name))o.castShadow=false
     if(m.name==='Hair Ink')o.geometry.computeTangents()
     if(themed.has(m))return
     themed.add(m)
-    shade(m)
-    if(m.name==='Gossamer'){m.depthWrite=false;m.side=T.DoubleSide;o.castShadow=false}
+    shade(m,girl)
+    if(m.name==='Gossamer'){m.depthWrite=false;m.side=T.DoubleSide}
     if(/^(Blue|Plum|Violet|Brocade|Satin|Jacquard)$/.test(m.name)){
       fabrics.set(m,m.color.clone())
       if(m.map)m.map.anisotropy=4
@@ -63,7 +75,7 @@ function prince(scene,asset,girl){
               diffuseColor.rgb=mix(b,silkTint*intensity,(1.-smoothstep(.05,.28,b.r-b.b))*smoothstep(.04,.23,intensity-min(min(b.x,b.y),b.z)));
             }`)
         }
-        mat.customProgramCacheKey=()=> 'royal-silk'
+        mat.customProgramCacheKey=()=> 'royal-silk-'+mat.name
         mat.needsUpdate=true
       }
       const tint=new T.Color([0,0x24cbb7,0xe34b62,0xe3edff][id])
@@ -72,45 +84,21 @@ function prince(scene,asset,girl){
   }
   dye(0)
   let clock=0,state='Idle',fringe=0,presentation=1
-  const extra={}
+  const express=expression(player,faces,girl)
   function tick(dt,speed,enter){
     const welcome=enter&&!player.locked
     presentation+=((welcome?1:0)-presentation)*(1-Math.exp(-13*dt))
     player.welcome=presentation
     clock+=dt
     state=gait(speed,state)
+    motion.restore()
     player.tick(dt,state,speed)
+    motion.update(dt,presentation)
+    body.worldToLocal(head.getWorldPosition(centre))
     const a=player.name
     const gesture=smooth(player.phase,0,.17)*(1-smooth(player.phase,.72,1))
     const cast=a==='Cast'?gesture:0
-    const joy=a==='Smile'||a==='Cheer'||a==='Wave'
-    const idle=a==='Idle'
-    const blink=idle?.4+.24*sin(clock*(girl?1.82:1.47)):0
-    const speak=a==='Wave'?gesture*(.5+.5*sin(clock*14)):0
-    const values={
-      SoftSmile:idle?.56:0,Grin:idle?.35*blink:0,SmirkR:a==='Wink'?.19*gesture:0,
-      InnerUpR:(a==='Think'?.55:.06)*gesture,InnerUpL:a==='Wonder'?.38*gesture:0,
-      BrowArchL:cast*.33+blink*.31,BrowArchR:a==='Wink'?.38*gesture:blink*.17,
-      SquintR:joy?.2*gesture:0,SquintL:joy?.19*gesture:0,
-      VowelA:speak*.11,VowelU:cast*.1,VowelE:a==='Dance'?.09*gesture:0
-    }
-    for(const key in values)extra[key]=(extra[key]||0)+(values[key]-(extra[key]||0))*(1-Math.exp(-14*dt))
-    for(const mesh of faces){
-      const dict=mesh.morphTargetDictionary,f=mesh.morphTargetInfluences
-      const open=1-(f[dict.BlinkL]||f[dict.BlinkR]||0)
-      if(presentation>.001){
-        const wave=.94+.05*Math.sin(clock*(girl?3.52:3))
-        if(dict.Smile!=null)f[dict.Smile]+=(open*wave-f[dict.Smile])*presentation
-        if(dict.LookLeft!=null){
-          f[dict.LookLeft]*=1-presentation
-          f[dict.LookRight]*=1-presentation
-          f[dict.LookUp]*=1-presentation
-          f[dict.LookDown]*=1-presentation
-          f[dict[girl?'LookRight':'LookLeft']]+=.11*open*presentation
-        }
-      }
-      for(const key in extra)if(dict[key]!=null)f[dict[key]]=extra[key]*open*(1-presentation)
-    }
+    express(dt,clock,presentation,gesture,cast)
     fringe+=(cast-fringe)*(1-Math.exp(-20*dt))
     flutter(body,clock,player.speed,fringe)
     const amount=Math.max(fringe,presentation)
@@ -128,10 +116,10 @@ function prince(scene,asset,girl){
     pool.position.set(p.x,p.y+(p.z<0?.054:.014),p.z)
     pool.visible=p.z>0||p.z< -28
   }
-  return {body,player,tick,dye}
+  return {body,player,tick,dye,express}
 }
-export function twins(scene,assets){
-  const actors=[prince(scene,assets.Prince,false),prince(scene,assets.Princess,true)]
+export function twins(scene,assets,lite=false){
+  const actors=[prince(scene,assets.Prince,false,lite),prince(scene,assets.Princess,true,lite)]
   let active=0,vx=0,vz=0,follow,moving=false,grace=0
   function connect(direction){
     const leader=actors[active].body,mate=actors[1-active].body

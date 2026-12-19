@@ -1,4 +1,4 @@
-"""Royal variants of the V6 portrait lofts. Independent eyelid, brow and mouth controls."""
+"""Painted facial lofts, moving eyelids, cornea, brows, lips and oral cavity."""
 from portrait import dyed,interpolate
 from atelier import *
 from math import exp, floor
@@ -23,10 +23,10 @@ def complexion(b,finish,name,girl):
         return (.013*g(x,z,.079,-.027,.052,.043)
             -.011*g(x,z,.083,.018,.072,.022)
             -(.011 if girl else .016)*g(x,z,.103,-.084,.058,.039)
-            -.033*g(x,z,0,tip,.026,.016)-.017*g(x,z,0,tip+.026,.019,.046)
+            -.031*g(x,z,0,tip,.031,.019)-.014*g(x,z,0,tip+.026,.023,.046)
             -.008*g(x,z,.019,tip-.007,.009,.01)
             +.006*g(x,z,0,tip-.021,.014,.007)
-            -.009*g(x,z,0,-.121,.05,.035)+.005*g(x,z,.061,-.112,.011,.013)
+            -.010*g(x,z,0,-.121,.05,.037)+.0038*g(x,z,.061,-.112,.017,.015)
             -.006*g(x,z,0,-.18,.049,.021))
     def skin(x,z):
         col=V(linear('skin'))
@@ -35,11 +35,15 @@ def complexion(b,finish,name,girl):
             col=col.lerp(V(linear(color)),min(1.,weight))
         blend('BA6743',.32*g(x,z,.091,-.006,.065,.06)+.47*g(x,z,0,.122,.199,.061))
         blend('FFE4BC',.23*g(x,z,0,-.06,.082,.137)+.18*g(x,z,.104,-.072,.065,.025))
-        blend('EC6140',(.53 if girl else .59)*g(x,z,.111,-.081,.06,.035)+.46*g(x,z,0,-.071,.05,.021))
-        blend('955439',.3*g(x,z,.081,-.001,.057,.016)+.59*g(x,z,.017,-.087,.019,.007)
-                +.19*g(x,z,.061,-.116,.017,.022)+.21*g(x,z,0,-.158,.042,.01))
+        blend('F47872' if girl else 'F36142',(.675 if girl else .78)*g(x,z,.106,-.076,.061,.033)
+              +(.31 if girl else .63)*g(x,z,0,-.067,.061,.023))
+        blend('F38F78',.26*g(x,z,.125,-.058,.046,.014))
+        blend('B25746',.25*g(x,z,.008,-.09,.027,.007)+.118*g(x,z,.062,-.111,.02,.024))
+        blend('FFF1D9',.26*g(x,z,.078,-.047,.041,.008))
+        blend('955439',.3*g(x,z,.081,-.001,.057,.016)+.44*g(x,z,.017,-.087,.019,.007)
+                +.193*g(x,z,.061,-.116,.022,.025)+.32*g(x,z,0,-.158,.043,.009))
         blend('ED7859',.33*g(x,z,0,-.13,.057,.028))
-        blend('FFF4D6',.75*g(x,z,0,-.066,.012,.007))
+        blend('FFF4D6',.76*g(x,z,0,-.064,.011,.006))
         return col
     def surf(x,z):
         h,w,d,c=cross(z)
@@ -65,7 +69,7 @@ def complexion(b,finish,name,girl):
         corner=g(x,z,.051,-.114,.016,.015)
         if key=='Smile':
             return (.0025*cheek*(1 if x>0 else -1),-.005*cheek+.003*corner,
-                    .006*cheek-.008*jaw)
+                    .008*cheek-.013*jaw)
         if key=='Wonder':return (0,.004*jaw,-.014*jaw)
         if key=='Think':return (0,-.002*g(x,z,0,-.125,.054,.033),.002*jaw)
         return (0,0,0)
@@ -88,22 +92,30 @@ def complexion(b,finish,name,girl):
                     [.005,.007,.005,.002],'skin',6,3)
         rng=random.Random(630+s)
         # Natural freckle groups and resting nostril crescents.
-        for i in range(3 if girl else 19):
-            x=(rng.uniform(.066,.148) if i<13 else rng.uniform(.01,.072))*s
-            z=rng.uniform(-.091,-.062)-.004*cos(48*x)
-            rad=rng.uniform(.0008,.0027)
-            b.ball((x,surf(x,z)-.0005,z),(rad,.0012,rad*.84),rng.choice(['BB6141','CC7550','D87B57']),7,4)
+        for i in range(2 if girl else 33):
+            x=(rng.uniform(.066,.148) if i<20 else rng.uniform(.01,.072))*s
+            z=rng.uniform(-.088,-.055)-.004*cos(48*x)
+            rad=rng.uniform(.00068,.00257)
+            b.ball((x,surf(x,z)-.0005,z),(rad,.0012,rad*.84),rng.choice(['CD6C50','DA8561','E58966','CE6648']),7,4)
         tip=-.083-.005*girl
         pts=[(.011*s,tip),(.015*s,tip+.002),(.019*s,tip+.001),(.022*s,tip-.0005)]
-        b.curve([(x,surf(x,z)-.0008,z) for x,z in pts],[.001,.0025,.002,.0003],'99442C',6,3)
+        b.curve([(x,surf(x,z)-.0008,z) for x,z in pts],[.0005,.0018,.0013,.00022],'9C482D',6,3)
     skin_keys(dyed(b,finish,'Ears • freckles','Apricot'))
 
+    # The iris mesh includes sliding eyelids. Carry the underlying face
+    # normal in a UV channel so the shading agrees even mid-blink.
+    lid_normals={}
     def animated(label,material,draw,keys):
         poses={}
         for key in keys:
             draw(key);poses[key]=b.v[:];b.clear()
+        lid_normals.clear()
         paint=draw('Basis')
         obj=dyed(b,finish,label,material,paint or ())
+        if lid_normals:
+            uv=obj.data.uv_layers.new(name='Lid normals')
+            for loop in obj.data.loops:
+                uv.data[loop.index].uv=lid_normals.get(loop.vertex_index,(0,1))
         basis=obj.shape_key_add(name='Basis')
         for key,verts in poses.items():
             assert len(verts)==len(basis.data)
@@ -117,8 +129,8 @@ def complexion(b,finish,name,girl):
             blink=key.startswith('Blink')
             paint=[]
             width=.047 if girl else .046
-            high=.036 if girl else .037
-            low=.026 if girl else .026
+            high=.034 if girl else .0355
+            low=.022 if girl else .023
             def p(u,v,extra=0,cover=False):
                 x=.079*s+u
                 z=-.025+v+(.006 if girl else .0015)*s*u/width
@@ -141,42 +153,42 @@ def complexion(b,finish,name,girl):
                 for t in arc:
                     top,bot=bounds(t)
                     row.append(p(t*width,bot+(top-bot)*i/12))
-                    shadow=.39*abs(t)**4+.83*(i/12)**4
-                    paint.append(V(linear('FFFBF4')).lerp(V(linear('A47A78')),min(.86,shadow)))
+                    shadow=.59*abs(t)**3+.98*(i/12)**2.18+.238*(1-i/12)**3
+                    paint.append(V(linear('FFF2E8')).lerp(V(linear('A47A78')),min(.86,shadow)))
                 rows.append(row)
             b.grid(rows,'white',closed=False,cap=False)
-            u0=-.003*s+{'LookRight':.009,'LookLeft':-.009}.get(key,0)
-            v0=.0053+{'LookUp':.006,'LookDown':-.005}.get(key,0)
-            r=(.0295 if girl else .0288)-.002*(key=='Wonder')
+            u0=-.0038*s+{'LookRight':.009,'LookLeft':-.009}.get(key,0)
+            v0=.0052+{'LookUp':.006,'LookDown':-.005}.get(key,0)
+            r=(.0276 if girl else .028)-.002*(key=='Wonder')
             # Painted limbus, radial fibres, honey rim and reflected light.
             rings=[]
             n=40
-            for k,base,light in [(1,'24151F','332033'),(.91,'351A27','79381F'),
-                          (.81,'43232A','A54D25' if girl else 'A55818'),
-                          (.69,'55282A','F09443' if girl else 'FFBB39'),
+            for k,base,light in [(1,'24151F','332033'),(.91,'341921','A45225'),
+                          (.81,'512B1C','CD6D2C' if girl else 'DD7A19'),
+                          (.69,'723419','FF9D3A' if girl else 'FFD736'),
                           (.599,'260F18','802C0A'),(.57,'170D15','23101A'),
                           (.32,'1A1020','1E111C'),(.001,'180E19','180E19')]:
                 ring=[]
                 for j in range(n):
                     a=TAU*j/n
                     ring.append(p(u0+r*k*cos(a),v0+1.06*r*k*sin(a),.0013))
-                    intensity=(.5-.5*sin(a))*(.85+.14*sin(13*a+1.45*k)+.08*cos(17*a))
+                    intensity=(.5-.5*sin(a))*(.84+.25*sin(13*a+1.45*k)+.12*cos(17*a))
                     paint.append(V(linear(base)).lerp(V(linear(light)),min(1,intensity)))
                 rings.append(ring)
             b.grid(rings,'eyes',cap=False)
             def glint(du,dv,rx,ry,col):
                 points=[p(u0+du+rx*cos(i*TAU/14),v0+dv+ry*sin(i*TAU/14),.0025) for i in range(14)]
                 b.add([p(u0+du,v0+dv,.0025)]+points,[(0,j+1,(j+1)%14+1) for j in range(14)],col,True)
-            glint(-.009,.010,.0076,.007,'FFFFFF')
+            glint(-.009,.010,.0058,.0051,'FFFFFF')
             glint(-.015,.003,.0019,.002,'FFE5C7')
-            glint(.012,-.009,.0035,.003,'FFECCC')
+            glint(.012,-.009,.0026,.0023,'FFECCC')
             def edge(t,upper):
                 top,bot=bounds(t)
-                if blink:return .005-.007*t*t+(-.001 if upper else .001)
+                if blink:return .006-.011*t*t+(-.001 if upper else .001)
                 if key=='Squint'+end:return top*.68 if upper else bot*.38
                 if key=='Wide'+end:return top if upper else bot
                 if key=='Sleepy'+end:return top*.28 if upper else bot*.83
-                if key=='Smile':return top*.98 if upper else bot*.92+.001*(1-t*t)
+                if key=='Smile':return top*.99 if upper else bot*.90+.0014*(1-t*t)
                 if key=='Think':return top*(.87+.09*s) if upper else bot*.95
                 return (top if upper else bot)*(.997 if key=='Wonder' else .978)
             for upper in [True,False]:
@@ -202,10 +214,14 @@ def complexion(b,finish,name,girl):
                     for i,row in enumerate(rows):
                         rim=(1-i/8 if upper else i/8)**4
                         for x,y,z in row:
+                            dx=surf(x+.0006,z)-surf(x-.0006,z)
+                            dz=surf(x,z+.0006)-surf(x,z-.0006)
+                            n=V((dx,dz,.0012)).normalized()
+                            lid_normals[len(paint)]=(.5+.49*n.x,.5-.49*n.y)
                             tint=skin(x,z)
-                            paint.append(tint.lerp(V(linear('9A492F' if upper else 'DE7857')),(.72 if upper else .48)*rim))
+                            paint.append(tint.lerp(V(linear('9A492F' if upper else 'DE7857')),(.67 if upper else .52)*rim))
             lash=[p(t*width,edge(t,True),.005-.004*abs(t)**14,True) for t in arc]
-            b.tube(lash,[.0008+(.0036 if girl else .0028)*sin(pi*(j+.1)/29)**.6*(.86+s*(j-14)/27) for j in range(29)],'eyes',8)
+            b.tube(lash,[.0008+(.0037 if girl else .0031)*sin(pi*(j+.1)/29)**.6*(.86+s*(j-14)/27) for j in range(29)],'eyes',8)
             fold=[p(t*width,edge(t,True)+.007*sqrt(1-t*t),.0034 if blink else .001,True) for t in arc[3:-3]]
             b.tube(fold,[.0009*sin(pi*(j+.1)/23)**.55 for j in range(23)],'C77B5D',6)
             if girl:
@@ -217,21 +233,21 @@ def complexion(b,finish,name,girl):
         animated('Eye.'+end,'Iris enamel',eye,['Blink'+end,'LidArc','Wonder','Think','Smile','LookRight','LookLeft','LookUp','LookDown','Squint'+end,'Wide'+end,'Sleepy'+end])
         def brow(key):
             pts=[]
-            for j,(x,z) in enumerate([(.031,.026),(.049,.037),(.078,.045),(.109,.042),(.134,.027)]):
-                z+=.003*girl+{'Wonder':.012+.005*(1-j/4),'Think':s*(.017-.006*j),
-                              'Smile':.003+.003*sin(j*pi/4)}.get(key,0)
+            for j,(x,z) in enumerate([(.031,.035),(.049,.04),(.078,.044),(.109,.043),(.134,.033)]):
+                z+=-.003-.001*girl+{'Wonder':.012+.005*(1-j/4),'Think':s*(.017-.006*j),
+                              'Smile':.003-.003*j/4}.get(key,0)
                 v=j/4
                 z+={'InnerUp'+end:.014*(1-v)**2,'OuterUp'+end:.015*v*v,
                     'InnerDown'+end:-.012*(1-v)**2,'OuterDown'+end:-.013*v*v,
                     'BrowArch'+end:.012*sin(pi*v),'BrowFlat'+end:-.012*sin(pi*v)}.get(key,0)
                 pts.append((s*x,surf(x,z)-.003,z))
-            b.curve(pts,[.002,.006,.007 if girl else .010,.0056,.0006],'3D201B',9,4)
-            for i in (-1,0,1):
+            b.curve(pts,[.0029,.005 if girl else .0078,.0062 if girl else .0092,.0054,.0009],'3D201B',9,4)
+            for i in (-2,-1,0,1,2):
                 line=[]
                 for j,(x,y,z) in enumerate(pts):
-                    zz=z+i*.006*sin(j*.7+.35)
-                    line.append((x,surf(x,zz)-.003,zz))
-                b.curve(line,[.0003,.0014,.001,.0006,.0002],'673525',5,3)
+                    zz=z+i*(.0034 if girl else .0049)*sin(j*.7+.47)
+                    line.append((x-i*.0015*s,surf(x,zz)-.0045,zz))
+                b.curve(line,[.00022,.0011,.0014,.0008,.0001],'754126' if i%2 else '542A20',5,3)
         animated('Brow.'+end,'Expression',brow,['Wonder','Think','Smile']+[name+end for name in ('InnerUp','OuterUp','InnerDown','OuterDown','BrowArch','BrowFlat')])
     def mouth(key):
         happy=key in ('Smile','Grin','VowelA','VowelE');think=key=='Think';wow=key in ('Wonder','VowelO','VowelU')
@@ -242,42 +258,50 @@ def complexion(b,finish,name,girl):
             'VowelE':(.047,.008,.008,0),'VowelI':(.041,.004,.006,0),
             'SoftSmile':(.047,.003,.017,0),'Sigh':(.034,.009,-.004,0)
         }.get(key,(None,0,0,0))
-        w={'Smile':.066,'Think':.024,'Wonder':.021}.get(key,.044)*(.882 if girl else .963)
+        w={'Smile':.069,'Think':.024,'Wonder':.021}.get(key,.044)*(.882 if girl else .963)
         def lip(u,v,depth=0,dz=0):
             x=u*(width or w)+(.007 if think else 0)
             z=-.123+.010*u**2+.001*u
-            if happy:z=-.125+.014*u**2+.002*u
+            if happy:z=-.124+.0178*u**2+.002*u
             if wow:z=-.127+.003*u*u
             if think:z=-.124-.004*u*u+.004*u
             if width:z=-.123+curvature*u*u+shift*u
-            z+=v*max(0,1-u*u)**.76*(opening or (.025 if happy or wow else .0022))
+            z+=v*max(0,1-u*u)**.76*(opening or (.0232 if happy or wow else .0018))
             if girl:z-=.006
             dx,dy,lift=muscle(x,z,key)
-            return x+dx,surf(x,z)-.0027-depth+dy,z+lift+dz
+            return x+dx,surf(x,z)-.0026-depth+dy-.0024*v*v*max(0,1-u*u),z+lift+dz
         arc=[sin(j*pi/32) for j in range(-16,17)]
         def ribbon(interval,depth,shades):
             rows=[[lip(t,v,d) for t in arc] for v,d in zip(interval,depth)]
             b.grid(rows,shades[0],closed=False,cap=False)
             start=len(b.colors)-len(shades)*32
             for j,c in enumerate(shades):b.colors[start+32*j:start+32*(j+1)]=[c]*32
-        ribbon([-1,-.7,-.4,0,.4,.7,1],[0]*7,['9B3942','732336','541B29','421222','35111F','31101B'])
+        ribbon([-1,-.7,-.4,0,.4,.7,1],[0]*7,['9F4440','7B2330','541822','330B12','310912','381011'])
         # Curved bands emerge from the oral opening as the smile broadens.
         for i in range(6):
             patch=[]
-            for j in range(4):
+            for j in range(6):
                 row=[]
                 for k in range(6):
                     u=(i+k/5-3)*.277
-                    v=.156+.085*(k/2.5-1)**2+.083*(i in [0,5])
-                    row.append(lip(u,v+(.95-v)*j/3,.0015 if happy else -.0011))
+                    v=.33+.06*(k/2.5-1)**2+.14*(i in [0,5])+.075*u*u
+                    row.append(lip(u,v+(.91-v)*j/5,(.0017+.0011*sin(k*pi/5)) if happy else -.0022))
                 patch.append(row)
-            b.grid(patch,'FFF4DF' if i not in (0,5) else 'F6D4BD',closed=False,cap=False)
-        tongue=[[lip(k/15,-.974+.56*v/4*sqrt(max(0,1-(k/12)**2)),.0014 if happy else (.0009 if wow else -.0011)) for k in range(-12,13)] for v in range(5)]
-        b.grid(tongue,'ED727E',closed=False,cap=False)
+            b.grid(patch,'FFFAEA',closed=False,cap=False)
+            shades=(['F1B89B','F7D7C3','FFE9CE','DFAC92','B56754'] if i in (0,5)
+                else ['FFEDD6','FFF9E8','FFFBED','FDE6D2','E29B78'])
+            for row,c in enumerate(shades):
+                for col in range(5):
+                    b.colors[len(b.colors)-25+5*row+col]='EDCFB2' if col==0 and row<3 else c
+        tongue=[[lip(k/15,-.973+.626*v/4*sqrt(max(0,1-(k/12)**2)),.00225 if happy else (.00143 if wow else -.0011)) for k in range(-12,13)] for v in range(5)]
+        b.grid(tongue,'DF6363',closed=False,cap=False)
+        for j,c in enumerate(('D85D58','FA9280','F77D71','C14241')):
+            start=len(b.colors)-96+j*24
+            b.colors[start:start+24]=[c]*24
         for i in [1,-1]:
             points=[lip(t,i,.0006) for t in arc]
             b.tube(points,[.0007+(.0016 if i==1 else .0033)*(1-t*t) for t in arc],
-                   ('A64832' if i==1 else 'F1846A'),8)
+                   ('9A3E31' if i==1 else 'F5866B'),8)
         b.tube([lip(t,-1,.0032) for t in arc[11:21]],[.00065*sin(pi*(j+.1)/10)**.6 for j in range(10)],'FFBB9B',6)
     animated('Mouth','Expression',mouth,['Wonder','Think','Smile','Frown','SmirkL','SmirkR','Press','Grin',
         'Pout','VowelA','VowelU','VowelO','VowelE','VowelI','SoftSmile','Sigh'])

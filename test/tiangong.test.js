@@ -11,13 +11,15 @@ import {interfaceFor} from '../dist/v7/interface.js'
 import {family,constellation} from '../dist/v7/family.js'
 
 const read=name=>readFileSync(new URL('../dist/v7/'+name,import.meta.url))
-async function assets(){
+async function assets(lite=false){
   const data={cloud:new T.Texture()}
   globalThis.self=globalThis
   globalThis.createImageBitmap=imageHeader
-  let length=0
+  let length=0,setTriangles=0
   for(const name of ['Prince','Princess','Lingxiao','Nantian','Yaochi','Tiantai']){
-    const raw=read(name+'.glb')
+    const reduced=lite&&!name.startsWith('Prince')
+    const raw=read((reduced?'lite/':'')+name+'.glb')
+    if(reduced)assert.ok(raw.length<read(name+'.glb').length)
     length+=raw.length
     data[name]=await new T.GLTFLoader().parseAsync(new Uint8Array(raw).buffer,'')
     const model=data[name]
@@ -28,21 +30,26 @@ async function assets(){
       if(!o.isMesh)return
       if(o.material.map?.image?.width>=1024)maps++
       for(const key in o.morphTargetDictionary)expressions.add(key)
+      if(!name.startsWith('Prince'))setTriangles+=o.geometry.index.count/3
       meshes++
       assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
     })
     if(name.startsWith('Prince')){
       assert.equal(model.animations.length,11)
       assert.ok(model.animations.some(a=>a.name==="Welcome"&&a.duration>2))
-      assert.ok(meshes<=20&&bones>=(name==="Prince"?59:64)&&maps>=2)
+      assert.ok(meshes<=20&&bones>=(name==="Prince"?62:70)&&maps>=2)
       assert.equal(expressions.size,41)
+      const required=['SweepL','SweepR','Nape','TrainL','Silk2R']
+      if(name==='Princess')required.push('Ponytail','Plume1','Plume2','Plume3')
+      for(const bone of required)assert.ok(model.scene.getObjectByName(bone)?.isBone,bone)
     }else if(name==='Yaochi'){
       for(let i=1;i<=7;i++)assert.ok(model.scene.getObjectByName('Koi_'+i))
     }else if(name==='Nantian'){
       assert.ok(meshes<=6&&model.scene.children.some(o=>o.name.startsWith('Gate_')))
     }else assert.ok(meshes<=5)
   }
-  assert.ok(length<21*1024**2)
+  assert.ok(length<(lite?16:21)*1024**2)
+  if(lite)assert.ok(setTriangles<400000)
   return data
 }
 
@@ -107,7 +114,7 @@ test('family accounting honours pauses and limits, preserves stars and the selec
 
 test('packed cast and courtyard, touch, switching, expressions, outfits and the seven stars',async t=>{
   const renderer={shadowMap:{}}
-  const models=await assets()
+  const models=await assets(true)
   const game=experience(renderer,models,true)
   const {window}=new JSDOM(read('index.html'),{pretendToBeVisual:true,url:'https://example.org/v7/'})
   const {document}=window
@@ -246,6 +253,12 @@ test('the first playable frame has both new rigs, correct hands and complete pos
     assert.ok(player.actions.Welcome.getEffectiveWeight()<.001)
   })
   assert.equal(game.scene.getObjectByName('丹凤羽扇').visible,false)
+  game.orbit(-1.1,-.22,.8)
+  for(let j=0;j<146;j++){
+    game.tick(1/30,4.15*Math.sin(1.1),-4.15*Math.cos(1.1))
+    const p=game.camera.position
+    if(Math.abs(p.x)>1.96&&p.z>12.5&&p.z<25.8)assert.ok(p.y>=2.3)
+  }
 })
 
 test('the longer approach keeps the camera clear of the gate and the new stair lanterns',()=>{
@@ -260,4 +273,53 @@ test('the longer approach keeps the camera clear of the gate and the new stair l
     step(point,0,-.4)
     assert.ok(Math.abs(point.y-(i+1)*.16)<.12)
   }
+})
+
+test('spring motion agrees at 30, 60 and 120 Hz and settles after braking',async()=>{
+  const {Spring}=await import('../dist/v7/inertia.js')
+  let ref
+  for(const hz of [30,60,120]){
+    const spring=new Spring(14,.59)
+    const out=[]
+    for(let i=0;i<hz*2;i++){
+      out.push(spring.step(i<hz/2?1:0,1/hz))
+      if(ref&&i%(hz/30)===hz/30-1)assert.ok(Math.abs(out[i]-ref[Math.floor(i*30/hz)])<1e-10)
+    }
+    assert.ok(out[Math.floor(hz/2)]>.74)
+    assert.ok(Math.max(...out)<1.11)
+    assert.ok(Math.abs(spring.x)<.00001)
+    ref??=out
+  }
+})
+
+test('turn, acceleration and braking affect secondary joints without cumulative rotation drift',async()=>{
+  globalThis.self=globalThis
+  globalThis.createImageBitmap=imageHeader
+  const {inertia}=await import('../dist/v7/inertia.js')
+  const {scene:body}=await new T.GLTFLoader().parseAsync(new Uint8Array(read('Princess.glb')).buffer,'')
+  const player={speed:0,stride:0},motion=inertia(body,player,true)
+  const keys=['Nape','SweepL','Plume1','Plume3','FrontR','TrainL','Silk2L','Ribbon2R']
+  const joints=keys.map(key=>body.getObjectByName(key))
+  const bind=joints.map(j=>j.quaternion.clone().normalize())
+  function advance(speed,n,turn=0){
+    for(let i=0;i<n;i++){
+      motion.restore()
+      body.rotation.y+=turn
+      player.speed=speed
+      player.stride+=speed/100
+      motion.update(1/60,0)
+      for(const j of joints)assert.ok(Math.abs(1-j.quaternion.length())<.0001)
+    }
+    return joints.map(j=>j.quaternion.clone().normalize())
+  }
+  const resting=advance(0,60)
+  const run=advance(4.12,42,.053)
+  const stop=advance(0,5)
+  const still=advance(0,100)
+  for(const [i,key] of keys.entries()){
+    assert.ok(resting[i].angleTo(run[i])>.012,key)
+    assert.ok(stop[i].angleTo(still[i])>.011,key)
+  }
+  motion.restore()
+  for(const [i,q] of bind.entries())assert.ok(q.angleTo(joints[i].quaternion.clone().normalize())<.00001)
 })
