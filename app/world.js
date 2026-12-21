@@ -1,3 +1,4 @@
+import { summerSky } from './summer.js'
 import * as T from 'three'
 import { session as S, api, transmit } from './store.js'
 import { hero } from './hero.js'
@@ -38,7 +39,9 @@ function route(x, z, X, Z, free) {
   }
   return []
 }
-export function createWorld(el) {
+import { loadSummer, disposeSummer } from './models.js'
+export async function createWorld(el) {
+  await loadSummer()
   const renderer = new T.WebGLRenderer({
       antialias: localStorage.quality !== 'low',
       powerPreference: 'high-performance',
@@ -48,24 +51,14 @@ export function createWorld(el) {
   el.appendChild(canvas)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(49, 1, 0.05, 160),
-    sun = new T.DirectionalLight(0xffecd3, 2.16)
-  scene.add(sun, sun.target, new T.HemisphereLight(0xfffeff, 0xffddc1, 1.65))
+    sun = new T.DirectionalLight(0xffecd3, 2.674)
+  scene.add(sun, sun.target, new T.HemisphereLight(0xfffeff, 0xf5dfd4, 1.775))
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -14, right: 14, bottom: -14, top: 14, near: 0.2, far: 64 })
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.normalBias = 0.026
   sun.shadow.bias = -0.00022
-  const sky = new T.Mesh(
-    new T.SphereGeometry(117, 24, 16),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader:
-        'varying vec3 p;void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:
-        'varying vec3 p;void main(){float k=clamp(normalize(p).y,0.,1.);gl_FragColor=vec4(mix(vec3(.88,.972,1.),vec3(.08,.53,.97),smoothstep(-.11,.55,k)),1.);}',
-    }),
-  )
+  const sky = summerSky()
   scene.add(sky)
   const ctrl = new AbortController(),
     on = (e, k, f) => e.addEventListener(k, f, { signal: ctrl.signal })
@@ -87,6 +80,8 @@ export function createWorld(el) {
     action = '',
     until = 0,
     clock = 0,
+    portrait = false,
+    closeup = 0,
     qualityScale,
     skin
   let joyX = 0,
@@ -97,6 +92,7 @@ export function createWorld(el) {
     prev = performance.now(),
     last = 0,
     check = 0,
+    lastShadow = 0,
     count = 0,
     period = 0,
     water = 5
@@ -106,13 +102,17 @@ export function createWorld(el) {
   function resize() {
     camera.aspect = el.clientWidth / el.clientHeight
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(qualityScale)
+    const area = el.clientWidth * el.clientHeight
+    const budget = localStorage.quality === 'high' ? 3200000 : low ? 1180000 : 2060000
+    renderer.setPixelRatio(Math.min(qualityScale, Math.sqrt(budget / Math.max(1, area))))
     renderer.setSize(el.clientWidth, el.clientHeight)
   }
   function quality() {
     const q = localStorage.quality || 'auto'
     qualityScale = q === 'low' ? 0.77 : Math.min(devicePixelRatio, q === 'high' ? 1.7 : low ? 1.1 : 1.3)
-    renderer.shadowMap.enabled = q !== 'low'
+    renderer.shadowMap.enabled = q !== 'low' && (!low || q === 'high')
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
     resize()
   }
   function actor(k) {
@@ -147,6 +147,8 @@ export function createWorld(el) {
       return
     }
     const same = name === zone
+    portrait = false
+    closeup = 0
     zone = name
     out = name === 'village'
     placeList = locations(zone)
@@ -156,7 +158,7 @@ export function createWorld(el) {
     skin = JSON.stringify([S.data.house.beds, S.data.house.lamps, S.data.roster[zone]?.room])
     const block = (...a) => blocks.push(a)
     tick = out ? village(map, S.data.house, block) : indoor(map, zone, S.data.roster[zone]?.room, block)
-    scene.fog = out ? new T.FogExp2(0xd5eff7, 0.022) : null
+    scene.fog = out ? new T.FogExp2(0xb4dff7, 0.0157) : null
     sky.visible = out
     scene.background = new T.Color(out ? 0xbbddf4 : 0xfae1b3)
     const p = actor(id).root.position
@@ -168,8 +170,8 @@ export function createWorld(el) {
       p.set(x, 0, z)
       for (const k in actors) if (k !== id) actors[k].root.visible = false
       yaw = 0
-      pitch = out ? 0.128 : 0.36
-      range = out ? 6.45 : 5.4
+      pitch = out ? 0.151 : 0.36
+      range = out ? 7.65 : 5.4
       obj().rotation.y = PI
       path = []
       target = ''
@@ -201,6 +203,7 @@ export function createWorld(el) {
     let dest = placeList.find((d) => d[0] === key)
     if (!dest) return
     const p = obj().position
+    portrait = false
     path = route(p.x, p.z, dest[3], dest[4], free)
     if (!path.length) return toast('前方有障碍，试试绕过去')
     target = key
@@ -253,7 +256,14 @@ export function createWorld(el) {
     if (document.hidden) transmit({ type: 'stop' })
     else api({ op: 'read' }, true).catch(() => {})
   })
-  on(canvas, 'wheel', (e) => (range = clamp(range + e.deltaY * 0.004, 2.3, 8)))
+  function zoom(delta) {
+    if (portrait) {
+      range = camera.aspect < 0.81 ? 3.6 : 2.07
+      portrait = false
+    }
+    range = clamp(range + delta, 1.35, 9)
+  }
+  on(canvas, 'wheel', (e) => zoom(e.deltaY * 0.004))
   on(canvas, 'pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
     pressed[e.pointerId] = e
@@ -264,7 +274,7 @@ export function createWorld(el) {
     const other = Object.values(pressed).find((a) => a !== m)
     if (other) {
       let d = (a) => hypot(a.clientX - other.clientX, a.clientY - other.clientY)
-      range = clamp(range + (d(m) - d(e)) * 0.014, 2.3, 8)
+      zoom((d(m) - d(e)) * 0.014)
     } else {
       yaw -= (e.clientX - m.clientX) * 0.006
       pitch = clamp(pitch + (e.clientY - m.clientY) * 0.005, -0.035, 1.04)
@@ -337,6 +347,7 @@ export function createWorld(el) {
     const sp = velocity.length(),
       ease = 1 - Math.exp(-dt * 14)
     if (sp > 0.2) {
+      portrait = false
       obj().rotation.y = blend(obj().rotation.y, atan2(velocity.x, velocity.y), ease)
       action = ''
     }
@@ -368,7 +379,7 @@ export function createWorld(el) {
           if (actors[k]) actors[k].root.visible = false
           continue
         }
-        r = { x: p.x + (p.x > 19 ? -1 : 1), z: p.z - 0.62, angle: obj().rotation.y }
+        r = { x: p.x + (p.x > 19 ? -1 : 1), z: p.z - 0.62 * (1 - closeup), angle: obj().rotation.y }
         if (!free(r.x, r.z)) {
           r.x = p.x
           r.z = p.z + 0.85
@@ -380,6 +391,8 @@ export function createWorld(el) {
       const dist = hypot(r.x - v.x, r.z - v.z)
       let d = init || dist > 8 ? 1 : 1 - Math.exp(-dt * (remote ? 10 : 5))
       let step = d === 1 ? 0 : (dist * d) / Math.max(dt, 0.001)
+      // A companion sliding sideways into a portrait should keep facing the lens.
+      if (portrait && !remote) step = 0
       let angle = step > 0.4 && !remote ? atan2(r.x - v.x, r.z - v.z) : r.angle
       v.x += (r.x - v.x) * d
       v.z += (r.z - v.z) * d
@@ -387,7 +400,13 @@ export function createWorld(el) {
       a.root.rotation.y = blend(a.root.rotation.y, angle, ease)
       a.animate(clock + 0.27, dt, step, r.emote || (!remote && action))
     }
-    const d = range * (camera.aspect < 0.85 ? 1.24 : 1),
+    closeup += ((portrait ? 1 : 0) - closeup) * (1 - Math.exp(-dt * 10))
+    const companion = out && !Object.keys(S.party).length
+    const buddy = actors[id === 'iz' ? 'mq' : 'iz']?.root.position
+    const fx = p.x + (companion && buddy ? clamp(buddy.x - p.x, -1, 1) * 0.447 : 0)
+    const fz = p.z + (companion && buddy ? clamp(buddy.z - p.z, -1, 1) * 0.457 : 0)
+    const near = camera.aspect < 0.81 ? 3.6 : companion ? 2.07 : 1.465
+    const d = range * (camera.aspect < 0.85 ? 1.24 : 1) * (1 - closeup) + near * closeup,
       cx = sin(yaw) * cos(pitch),
       cz = cos(yaw) * cos(pitch)
     let cam = d
@@ -402,19 +421,26 @@ export function createWorld(el) {
         if (
           blocks.some(
             ([x, z, w, h]) =>
-              h > 2 && abs(p.x + cx * t - x) < w / 2 + 0.06 && abs(p.z + cz * t - z) < h / 2 + 0.06,
+              h > 2 && abs(fx + cx * t - x) < w / 2 + 0.06 && abs(fz + cz * t - z) < h / 2 + 0.06,
           )
         ) {
           cam = t
           break
         }
-    const focus = out ? 1.92 : 1.28
-    camera.position.set(p.x + cam * cx, p.y + focus + cam * sin(pitch), p.z + cam * cz)
-    camera.lookAt(p.x, p.y + focus, p.z)
+    const focus = (out ? 1.985 : 1.28) * (1 - closeup) + (companion ? 1.675 : 1.645) * closeup
+    camera.position.set(fx + cam * cx, p.y + focus + cam * sin(pitch), fz + cam * cz)
+    camera.lookAt(fx, p.y + focus, fz)
+    const reduced = qualityScale < 0.95 || (low && localStorage.quality !== 'high')
+    for (const a of Object.values(actors))
+      if (a.root.visible) a.detail(camera.position.distanceTo(a.root.position), reduced)
+    if (renderer.shadowMap.enabled && (!reduced || now - lastShadow > 83)) {
+      renderer.shadowMap.needsUpdate = true
+      lastShadow = now
+    }
     sky.position.copy(camera.position)
     sun.position.set(p.x + 9, 16, p.z + 7)
     sun.target.position.copy(p)
-    tick(clock, water, dt)
+    tick(clock, water, dt, reduced)
     if (!path.length)
       target = placeList
         .filter((a) => hypot(p.x - a[3], p.z - a[4]) < (out ? 2.04 : 1.6))
@@ -443,8 +469,10 @@ export function createWorld(el) {
           .join('、') || (!out ? '室内' : '伙伴随行')
     if (!paused || ($('#overlay [data-a="g:count"]') && now % 200 < dt * 1000))
       renderer.render(scene, camera)
-    count++
-    period += dt
+    if (!paused && dt > 0) {
+      count++
+      period += dt
+    }
     if (period > 2) {
       if (
         (!localStorage.quality || localStorage.quality === 'auto') &&
@@ -454,6 +482,8 @@ export function createWorld(el) {
         qualityScale = Math.max(0.66, qualityScale * 0.8)
         resize()
       }
+      if (qualityScale <= 0.72 && count / period < 23 && localStorage.quality !== 'high')
+        renderer.shadowMap.enabled = false
       period = count = 0
     }
   }
@@ -490,13 +520,16 @@ export function createWorld(el) {
       return (run = !run)
     },
     turn() {
-      yaw += PI
+      portrait = !portrait
+      if (portrait) yaw = obj().rotation.y
+      else yaw = obj().rotation.y + PI
     },
     dispose() {
       ctrl.abort()
       transmit({ type: 'stop' })
       renderer.setAnimationLoop(null)
       discard(scene)
+      disposeSummer()
       sun.shadow.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

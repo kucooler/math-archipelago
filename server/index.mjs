@@ -196,6 +196,7 @@ const mimes = {
   css: 'text/css',
   js: 'text/javascript',
   webp: 'image/webp',
+  glb: 'model/gltf-binary',
   svg: 'image/svg+xml',
   ttf: 'font/ttf',
   txt: 'text/plain',
@@ -241,7 +242,10 @@ const server = createServer(async (req, res) => {
   const file = path === '/' ? 'index.html' : path.slice(1)
   if (/^(assets\/)?[a-zA-Z0-9_.-]+$/.test(file) && Object.hasOwn(mimes, file.split('.').at(-1))) {
     try {
-      const buf = await readFile('dist/' + file)
+      const compressed = file.endsWith('.glb') && /\bgzip\b/.test(req.headers['accept-encoding'] || '')
+      const buf = await readFile('dist/' + file + (compressed ? '.gz' : ''))
+      if (file.endsWith('.glb')) res.setHeader('Vary', 'Accept-Encoding')
+      if (compressed) res.setHeader('Content-Encoding', 'gzip')
       res.setHeader('Content-Type', mimes[file.split('.').at(-1)])
       res.end(buf)
       return

@@ -104,7 +104,7 @@ export function kit() {
 }
 export function discard(g) {
   g.traverse((o) => {
-    o.geometry?.dispose()
+    if (!o.geometry?.userData.shared) o.geometry?.dispose()
     o.material?.map?.dispose()
     o.material?.dispose()
   })

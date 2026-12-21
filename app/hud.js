@@ -25,7 +25,7 @@ export function gameUI() {
       tool('h:shop', 'Shirt', '换装') +
       tool('h:pause', 'Menu', '菜单') +
       '</div><div id="joy"><i></i></div><div class="motions">' +
-      tool('h:turn', 'Camera', '转身看我') +
+      tool('h:turn', 'Camera', '人物近景 · 再按返回') +
       tool('h:emote', 'Smile', '动作') +
       tool('h:run', 'Footprints', '跑步') +
       tool('h:jump', 'ArrowUp', '跳跃') +

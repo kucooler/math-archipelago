@@ -13,3 +13,7 @@ await build({
   target: ['es2021', 'safari15'],
   logLevel: 'info',
 })
+import { gzipSync } from 'node:zlib'
+import { readFile, writeFile } from 'node:fs/promises'
+const art = 'dist/assets/summer.glb'
+await writeFile(art + '.gz', gzipSync(await readFile(art), { level: 9 }))

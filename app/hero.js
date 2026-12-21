@@ -1,257 +1,192 @@
-import { kit, group, rng } from './mesh.js'
-const { sin, cos, PI } = Math
-const ink = 0x381c24,
-  skin = 0xffc194,
-  porcelain = 0xfff4df,
-  brass = 0xffbd39,
-  brown = 0x743920
+import * as T from 'three'
+import { kit, group } from './mesh.js'
+import { shape, painted, contact } from './models.js'
+const { sin, cos, abs, PI } = Math
+const ease = (v, t, k, dt) => v + (t - v) * (1 - Math.exp(-dt * k))
 export function hero(parent, id, wear = []) {
-  const k = kit(),
-    { silk, ball, line, cyl, leaf, rock, box } = k,
-    R = rng(64)
-  const girl = ['mq', 'ma'].includes(id),
-    tall = ['ma', 'pa'].includes(id),
-    coat = wear.includes('coat')
-      ? 0xe05532
-      : { iz: 0x159884, mq: 0x536fc5, ma: 0x974470, pa: 0x344c80 }[id],
-    hair = girl ? 0x733124 : 0x573024
-  const root = group(parent),
-    torso = group(root, 0, 0.69),
-    head = group(torso, 0, 0.76),
-    face = group(head, 0, -0.015)
-  root.scale.setScalar(tall ? 1.32 : girl ? 1.1 : 1)
-  // Soft cheeks, fine hairline, light-catching irises and separate blinking eyelids
-  silk(skin, 0, 0.016, 0, 0.344, 0.37, 0.319)
-  silk(skin, 0, -0.092, 0.068, 0.307, 0.248, 0.268)
-  for (let s of [-1, 1]) {
-    ball(skin, s * 0.327, -0.045, 0, 0.058, 0.088, 0.064)
-    ball(0xff977e, s * 0.32, -0.055, 0.042, 0.037, 0.045, 0.025)
-    silk(0xff967b, s * 0.193, -0.127, 0.261, 0.062, 0.02, 0.01, 0, s * 0.56)
-    ball(hair, s * 0.132, 0.041, 0.305, 0.067, 0.012, 0.012, 0, s * 0.38, s * 0.1)
-    if (girl) ball(brass, s * 0.342, -0.142, 0.02, 0.025, 0.041, 0.025)
+  const girl = id === 'mq' || id === 'ma',
+    adult = id === 'ma' || id === 'pa'
+  const key = girl ? 'mq_' : 'iz_',
+    root = group(parent)
+  root.scale.setScalar(adult ? 1.27 : girl ? 1.147 : 1)
+  function piece(name, node, x = 0, y = 0, z = 0) {
+    const m = new T.Mesh(shape(key + name), painted(name, wear.includes('coat')))
+    m.castShadow = !['Skin', 'Blink', 'Eyes', 'Laugh', 'Grin'].includes(name)
+    m.position.set(-x, -y, -z)
+    node.add(m)
+    return m
   }
-  ball(0xf2a073, 0, -0.121, 0.333, 0.014, 0.014, 0.014)
-  k.finish(head)
-  for (let s of [-1, 1]) {
-    const x = s * 0.124
-    silk(ink, x, -0.05, 0.311, 0.076, 0.094, 0.017, 0, s * 0.38)
-    silk(porcelain, x, -0.058, 0.316, 0.073, 0.088, 0.016, 0, s * 0.38)
-    silk(ink, x, -0.058, 0.33, 0.052, 0.082, 0.017, 0, s * 0.38)
-    silk(girl ? 0xb15c27 : 0x16816f, x, -0.071, 0.339, 0.044, 0.066, 0.013, 0, s * 0.38)
-    silk(0x202536, x, -0.044, 0.35, 0.032, 0.052, 0.008, 0, s * 0.38)
-    ball(0xffffff, x - 0.017, -0.02, 0.359 - s * 0.006, 0.017, 0.021, 0.009)
-    ball(0xffebb7, x + 0.015, -0.101, 0.352, 0.01, 0.011, 0.007)
+  const hips = group(root, 0, 0.89),
+    chest = group(hips)
+  piece('Jacket', chest, 0, 0.89)
+  const head = group(chest, 0, 0.854, 0)
+  head.scale.setScalar(adult ? 0.81 : girl ? 0.983 : 1.04)
+  const skin = piece('Skin', head)
+  const eyes = piece('Eyes', head),
+    blink = piece('Blink', head),
+    grin = piece('Grin', head),
+    laugh = piece('Laugh', head)
+  const hair = piece('Locks', head)
+  let far = false
+  function detail(distance, reduced) {
+    const cut = reduced ? 4.3 : 8.9
+    const next = distance > (far ? cut - 0.6 : cut + 0.45)
+    if (next === far) return
+    far = next
+    hair.geometry = shape(key + (far ? 'LocksFar' : 'Locks'))
+    skin.geometry = shape(key + (far ? 'SkinFar' : 'Skin'))
   }
-  k.finish(face)
-  const smile = group(head, 0, -0.19, 0.319)
-  for (let i = -4; i < 4; i++)
-    line(
-      0x892d2e,
-      i * 0.014,
-      i * i * 0.00089,
-      -i * i * 0.00036,
-      (i + 1) * 0.014,
-      (i + 1) ** 2 * 0.00089,
-      -((i + 1) ** 2) * 0.00036,
-      0.006,
-    )
-  ball(0xc7433d, 0, 0.004, 0, 0.042, 0.008, 0.007)
-  k.finish(smile)
-  const locks = group(head, 0, 0.05)
-  silk(hair, 0, 0.113, -0.057, 0.383, 0.366, 0.371)
-  silk(hair, 0, -0.035, -0.182, 0.342, 0.316, 0.246)
-  for (let i = 0; i < 30; i++) {
-    let t = i * 2.4,
-      r = 0.3 + R() * 0.052,
-      y = (cos(t) > 0.52 ? 0.211 : -0.021) + R() * 0.116
-    let c = [hair, girl ? 0x883d26 : 0x683526, girl ? 0x97472d : 0x753922][i % 3]
-    ball(
-      c,
-      r * sin(t),
-      y,
-      r * cos(t) - 0.047,
-      0.117,
-      0.182 + R() * 0.09,
-      0.087,
-      -0.13,
-      t,
-      0.24 + R() * 0.46,
-    )
-    if (cos(t) > 0.54)
-      ball(c, r * sin(t), y - 0.04, r * cos(t) + 0.005, 0.071, 0.164, 0.061, 0.22, t, 0.36)
-  }
-  for (let j = 0; j < 8; j++)
-    ball(
-      hair,
-      0.174 * sin(j * 2.4),
-      0.318 + R() * 0.024,
-      0.178 * cos(j * 2.4),
-      0.094,
-      0.153,
-      0.102,
-      0.89,
-      j * 2.4,
-      0.36,
-    )
-  if (wear.includes('hat')) {
-    cyl(0xf2bf65, 0, 0.31, 0, 0.52, 0.042, 1, 24)
-    cyl(0xf7d887, 0, 0.395, 0, 0.378, 0.24, 0.66, 26)
-    cyl(coat, 0, 0.36, 0, 0.37, 0.082, 0.86, 24)
-  }
-  for (let j = 0; j < 7; j++)
-    ball(
-      brass,
-      0.321 + 0.065 * cos(j * 0.898),
-      0.105 + 0.065 * sin(j * 0.898),
-      0.214,
-      0.032,
-      0.037,
-      0.03,
-    )
-  ball(brown, 0.32, 0.106, 0.237, 0.049, 0.049, 0.037)
-  k.finish(locks)
-  const braid = group(head, 0.056, -0.048, -0.32)
-  if (girl) {
-    for (let i = 0; i < 10; i++)
-      ball(
-        i % 2 ? hair : 0x8f4224,
-        0.036 * cos(i * PI),
-        -0.058 * i,
-        -0.012 * i,
-        0.118 - 0.005 * i,
-        0.115 - 0.004 * i,
-        0.102 - 0.004 * i,
-        0,
-        0,
-        i % 2 ? 0.74 : -0.74,
-      )
-    for (let s of [-1, 1]) ball(brass, 0.082 * s, -0.53, -0.131, 0.093, 0.047, 0.049, 0, 0, s * 0.41)
-    ball(hair, 0, -0.621, -0.136, 0.072, 0.105, 0.057)
-    k.finish(braid)
-  }
-  cyl(skin, 0, 0.45, 0, 0.095, 0.17)
-  ball(porcelain, 0, 0.239, 0, 0.241, 0.319, 0.166)
-  cyl(coat, 0, 0.11, 0, 0.247, 0.26, 0.83, 20)
-  cyl(brown, 0, 0.054, 0, 0.249, 0.068, 0.991, 20)
-  box(brass, 0, 0.055, 0.245, 0.086, 0.073, 0.024)
-  ball(coat, 0, 0.433, -0.037, 0.31, 0.101, 0.22)
-  ball(brass, 0, 0.4, 0.176, 0.061, 0.061, 0.041)
-  for (let s of [-1, 1]) line(brown, s * 0.183, 0.45, 0.089, s * 0.135, 0.084, 0.185, 0.023)
-  k.finish(torso)
-  const cloak = group(torso, 0, 0.39, -0.168),
-    bag = group(torso, 0.08, 0.198, -0.27)
-  if (girl) {
-    cyl(coat, 0, -0.522, 0.158, 0.37, 0.445, 0.56, 26)
-    cyl(porcelain, 0, -0.747, 0.158, 0.376, 0.057, 0.965, 26)
-    cyl(brass, 0, -0.68, 0.158, 0.352, 0.025, 0.973, 26)
-  } else {
-    for (let j = -5; j <= 5; j++) {
-      ball(coat, j * 0.052, -0.224, -0.038, 0.104, 0.343, 0.064, 0.21, 0, j * 0.078)
-      ball(brass, j * 0.076, -0.529, -0.11, 0.045, 0.018, 0.029)
-    }
-  }
-  if (wear.includes('wings'))
-    for (let s of [-1, 1])
-      for (let j = 0; j < 4; j++) {
-        ball(
-          j % 2 ? 0xffdf78 : 0x92f5ed,
-          s * (0.61 - 0.042 * j),
-          0.151 - 0.12 * j,
-          -0.293,
-          0.43 - 0.046 * j,
-          0.116,
-          0.046,
-          0,
-          0,
-          s * (0.79 - 0.29 * j),
-        )
-      }
-  k.finish(cloak)
-  box(brown, 0, 0, -0.027, 0.346, 0.302, 0.145)
-  box(0xc47835, 0, 0.08, -0.124, 0.364, 0.177, 0.044)
-  box(brass, 0, -0.02, -0.15, 0.063, 0.067, 0.018)
-  k.finish(bag)
+  const braid = group(head, 0, -0.112, -0.225)
+  if (girl) piece('Braid', braid, 0, -0.112, -0.225)
+  const bag = group(chest, 0, 0.29, -0.16)
+  piece('Satchel', bag, 0, 1.18, -0.16)
+  const cloth = group(girl ? hips : chest, 0, girl ? 0.152 : 0.582, 0)
+  const dress = piece(girl ? 'Skirt' : 'Cape', cloth, 0, girl ? 1.042 : 1.472)
   const limbs = [-1, 1].map((s) => {
-    const leg = group(torso, s * 0.121, -0.036, 0),
-      foot = group(leg, 0, -0.316),
-      arm = group(torso, s * 0.25, 0.368),
-      hand = group(arm, 0, -0.256)
-    cyl(skin, 0, -0.187, 0, 0.078, 0.3, 1.22)
-    if (!girl) cyl(0x483039, 0, -0.107, 0, 0.115, 0.292, 0.95)
-    k.finish(leg)
-    cyl(porcelain, 0, -0.132, 0, 0.081, 0.259)
-    cyl(brown, 0, -0.203, 0, 0.092, 0.171, 1.07)
-    ball(brown, 0, -0.262, 0.046, 0.098, 0.072, 0.151)
-    ball(ink, 0, -0.308, 0.046, 0.1, 0.026, 0.153)
-    k.finish(foot)
-    ball(porcelain, 0, -0.089, 0, 0.106, 0.158, 0.116)
-    cyl(coat, 0, -0.185, 0, 0.105, 0.056)
-    ball(skin, 0, -0.24, 0, 0.072, 0.112, 0.075)
-    k.finish(arm)
-    cyl(skin, 0, -0.082, 0, 0.056, 0.211, 1.18)
-    ball(skin, 0, -0.208, 0, 0.074, 0.095, 0.074)
-    cyl(brown, 0, -0.129, 0, 0.065, 0.046)
-    k.finish(hand)
-    return { leg, foot, arm, hand, s }
+    const side = s < 0 ? 'L' : 'R'
+    const leg = group(hips, 0.109 * s, 0),
+      knee = group(leg, 0, -0.425),
+      boot = group(knee, 0, -0.3)
+    const arm = group(chest, 0.243 * s, 0.483),
+      elbow = group(arm, 0, -0.283)
+    piece('Thigh' + side, leg, s * 0.109, 0.89)
+    piece('Knee' + side, knee, s * 0.109, 0.465)
+    piece('Boot' + side, boot, s * 0.109, 0.165)
+    piece('Arm' + side, arm, s * 0.243, 1.373)
+    piece('Fore' + side, elbow, s * 0.243, 1.09)
+    return { leg, knee, boot, arm, elbow, s }
   })
-  const shadow = group(root)
-  cyl(0x696745, 0, 0.023, 0, 0.335, 0.009, 1, 28)
-  k.finish(shadow, false)
+  const shadow = contact(root, 0.45, 0.39)
+  const { cyl, ball, leaf, line, finish } = kit()
+  if (wear.includes('hat')) {
+    cyl(0xf1c068, 0, 0.149, 0, 0.366, 0.021, 1, 32)
+    cyl(0xf5cb78, 0, 0.24, 0, 0.263, 0.206, 0.67, 26)
+    cyl(girl ? 0x4166a9 : 0x126170, 0, 0.185, 0, 0.259, 0.043, 0.931, 26)
+    finish(head)
+  }
+  const wings = [-1, 1].map((s) => {
+    const wing = group(chest, 0, 0.431, -0.422)
+    if (wear.includes('wings')) {
+      for (let i = 0; i < 6; i++)
+        ball(
+          i % 2 ? 0xffdf78 : 0x92f5ed,
+          s * (0.482 - 0.042 * i),
+          0.151 - 0.089 * i,
+          0,
+          0.43 - 0.042 * i,
+          0.077,
+          0.036,
+          0,
+          0,
+          s * (0.82 - 0.24 * i),
+        )
+      finish(wing)
+    }
+    return wing
+  })
   const cat = group(root)
   if (wear.includes('cat')) {
-    ball(creamCat(), 0, 0.21, 0, 0.18, 0.198, 0.263)
-    ball(creamCat(), 0, 0.42, 0.157, 0.213, 0.183, 0.184)
+    ball(0xffdfab, 0, 0.21, 0, 0.18, 0.198, 0.263)
+    ball(0xffdfab, 0, 0.42, 0.157, 0.213, 0.183, 0.184)
     for (let s of [-1, 1]) {
       cyl(0xff9762, 0.121 * s, 0.589, 0.17, 0.09, 0.17, 0)
-      ball(ink, s * 0.086, 0.421, 0.325, 0.021, 0.034, 0.019)
+      ball(0x321a24, s * 0.086, 0.421, 0.325, 0.021, 0.034, 0.019)
     }
-    line(brass, 0, 0.24, -0.177, 0.069, 0.524, -0.399, 0.05)
-    k.finish(cat)
+    line(0xeea024, 0, 0.24, -0.177, 0.069, 0.524, -0.399, 0.05)
+    finish(cat)
   }
-  function creamCat() {
-    return 0xffdfab
-  }
+  const stool = group(root)
+  cyl(0x815031, 0, 0.333, 0, 0.272, 0.073, 1, 16)
+  cyl(0xc78549, 0, 0.372, 0, 0.274, 0.026, 1, 16)
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      line(0x75492c, x * 0.16, 0.005, z * 0.16, x * 0.129, 0.325, z * 0.129, 0.028, 1.33)
+    }
+  finish(stool)
   let stride = 0,
-    move = 0
+    move = 0,
+    run = 0,
+    sit = 0,
+    hi = 0,
+    yay = 0,
+    heart = 0
   function animate(t, dt, speed, action, jump = 0) {
-    let fast = speed > 3.6
-    move += (Math.min(1, speed / 2.3) - move) * (1 - Math.exp(-dt * 12))
-    stride += dt * (fast ? 13 : 8.4) * move
+    const phase = t + (girl ? 1.31 : 0)
+    run = ease(run, speed > 3.6 ? 1 : 0, 8, dt)
+    move = ease(move, Math.min(1, speed / 2.6), 11, dt)
+    sit = ease(sit, action === 'sit' ? 1 : 0, 11, dt)
+    hi = ease(hi, action === 'hi' ? 1 : 0, 13, dt)
+    yay = ease(yay, action === 'yay' ? 1 : 0, 13, dt)
+    heart = ease(heart, action === 'heart' ? 1 : 0, 13, dt)
+    stride += dt * (8.9 + run * 3.4) * move
     const step = sin(stride) * move,
-      bob = Math.abs(sin(stride)) * move,
-      sit = action === 'sit',
-      yay = action === 'yay',
-      hi = action === 'hi'
-    torso.position.y =
-      0.69 +
-      0.012 * sin(t * 3) +
-      bob * (fast ? 0.085 : 0.044) +
+      breath = sin(phase * 2.25),
+      sway = sin(stride - 0.59) * move
+    const spring = 0.5 - 0.5 * cos(stride * 2)
+    hips.position.y =
+      0.89 -
+      0.411 * sit +
+      move * ((0.061 + run * 0.047) * spring - 0.033) +
       jump +
-      (sit ? -0.27 : yay ? 0.12 * Math.abs(sin(t * 7)) : 0)
-    torso.rotation.set((fast ? 0.22 : 0.085) * move, sin(stride) * move * 0.097, 0.027 * step)
-    head.rotation.set(
-      0.028 * sin(t * 2.4) - move * 0.06,
-      0.11 * sin(t * 1.55) - step * 0.055,
-      hi ? 0.14 : 0.044 * sin(t * 1.9),
+      yay * 0.106 * abs(sin(t * 7))
+    hips.position.x = 0.022 * sway
+    hips.rotation.y = step * 0.104
+    chest.rotation.set(
+      (0.068 + 0.136 * run) * move - 0.07 * sit + 0.012 * breath,
+      -0.204 * step,
+      0.025 * sway,
     )
-    face.scale.y = Math.abs(sin(t * 0.92)) < 0.066 ? 0.074 : 1
-    smile.scale.y = action ? 2.8 + sin(t * 9) : 1
-    braid.rotation.x = 0.16 + move * 0.52 + bob * 0.13
-    braid.rotation.z = 0.25 * step + 0.084 * sin(t * 3)
-    locks.rotation.x = bob * 0.08
-    cloak.rotation.x = (girl ? 0.01 : 0.48) * move + 0.067 * bob
-    cloak.rotation.z = step * 0.051
-    bag.position.y = 0.16 + bob * 0.078
-    for (const { leg, foot, arm, hand, s } of limbs) {
-      leg.rotation.x = sit ? -1.45 : step * s * (fast ? 0.98 : 0.61) - 0.065 * move - (jump ? 0.56 : 0)
-      foot.rotation.x = sit ? 1.27 : Math.max(0, sin(stride + 0.93) * s) * move * (fast ? 1.22 : 0.64)
-      arm.rotation.x = -step * s * (fast ? 0.77 : 0.48) - (action === 'heart' ? 1.09 : 0)
-      hand.rotation.x = -0.147 - (fast ? 1.08 : 0.27) * move
+    chest.scale.y = 1 + 0.009 * breath
+    head.rotation.set(
+      0.027 * sin(phase * 2.4) - move * (0.062 + 0.101 * run),
+      0.116 * sin(phase * 1.46) + step * 0.09,
+      hi * 0.155 + 0.041 * sin(phase * 1.63),
+    )
+    eyes.visible = abs(sin(phase * 0.89 + 1.06)) > 0.057 && yay < 0.7
+    blink.visible = !eyes.visible
+    stool.visible = sit > 0.011
+    stool.scale.y = Math.min(1, 1.35 * sit)
+    grin.visible = hi + yay + heart < 0.26 && (girl || sin(t * 1.76) < 0.38)
+    laugh.visible = !grin.visible
+    hair.rotation.x = 0.015 * breath + 0.041 * move * sin(stride * 2 - 0.8)
+    braid.rotation.x = 0.078 + move * (0.26 + 0.38 * run) + 0.097 * move * sin(stride * 2 - 0.77)
+    braid.rotation.z = 0.252 * sway + 0.047 * sin(phase * 2.2)
+    bag.position.y = 0.29 + move * (0.018 + 0.023 * run) * sin(stride * 2 - 0.95)
+    bag.rotation.z = 0.061 * sway
+    bag.rotation.x = girl ? 0.062 * step : 0.28 * move
+    if (!girl) bag.position.z = -0.16 - 0.091 * move
+    cloth.rotation.x = girl ? 0.026 * step : 0.38 * move + 0.068 * move * sin(2 * stride - 1.1)
+    cloth.rotation.z = 0.065 * sway + 0.02 * breath
+    cloth.rotation.y = -(girl ? 0.052 : 0.117) * sway
+    cloth.scale.z = 1 + (girl ? 0 : move * 0.15)
+    dress.material.uniforms.gust.value.set(phase * 2.38 + stride, 0.008 + 0.027 * move + 0.018 * run)
+    dress.material.uniforms.drape.value.set(
+      abs(step) * (0.109 + run * 0.152) + move * 0.033 + (jump ? 0.127 : 0),
+      sit,
+    )
+    for (const { leg, knee, boot, arm, elbow, s } of limbs) {
+      const flex = Math.max(0, s * cos(stride - 0.39))
+      leg.rotation.x =
+        step * s * (0.59 + run * 0.23) -
+        move * (0.115 + 0.15 * run) -
+        sit * 1.52 -
+        (jump ? 0.48 + 0.29 * s : 0)
+      knee.rotation.x = sit * 1.44 + (0.68 + 0.58 * run) * move * flex * flex + (jump ? 0.58 : 0)
+      boot.rotation.x = sit * 0.628 - knee.rotation.x * 0.39 - 0.24 * step * s
+      arm.rotation.x = -step * s * (0.47 + run * 0.24) - 0.936 * heart - 0.497 * sit
+      elbow.rotation.x = -0.212 - (0.31 + 0.72 * run) * move - 0.963 * heart
       arm.rotation.z =
-        s * (yay ? 2.47 : hi && s === 1 ? 2.56 + sin(t * 12) * 0.33 : 0.138 + 0.038 * sin(t * 2))
+        s *
+        (0.22 +
+          0.029 * breath +
+          yay * 2.36 +
+          (s === 1 ? hi * (2.22 + 0.32 * sin(t * 11)) : 0) +
+          (jump ? 0.42 : 0))
     }
-    cat.position.set(0.84, 0.1 * bob, -0.7 - 0.08 * sin(t * 3))
-    cat.rotation.y = -0.22
+    wings.forEach((wing, i) => (wing.rotation.y = (i ? 1 : -1) * (0.22 + 0.23 * sin(phase * 5))))
+    cat.position.set(0.77, 0.09 * move * spring, -0.64 - 0.081 * sin(t * 3))
+    shadow.scale.setScalar(1 - jump * 0.37)
   }
-  return { root, animate, wear: wear.join() }
+  animate(0, 0, 0, '')
+  return { root, animate, detail, wear: wear.join() }
 }
