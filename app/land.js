@@ -1,7 +1,13 @@
 import * as T from 'three'
-import { kit, group, rng } from './mesh.js'
+import { kit, group, rng, discard } from './mesh.js'
 import { height, bridges } from './places.js'
 import { colors, ids } from '../shared/core.js'
+import { shape } from './models.js'
+import { pasture, stream, timber } from './summer.js'
+import { trail } from './trails.js'
+import { meadow, villageBatches } from './batches.js'
+import { air, breeze, canopy, cottages, horizon, verge } from './valley.js'
+
 const wood = 0x86472b,
   oak = 0xb56936,
   ash = 0xffe0a4,
@@ -13,58 +19,17 @@ const wood = 0x86472b,
   gold = 0xffb829
 const PI = Math.PI,
   { sin, cos } = Math
-import { shape } from './models.js'
-import { meadow, pasture, stream, trail } from './summer.js'
 const tau = PI * 2
-function hills(root, R, bunch) {
-  // Four overlapping belts. Relief is in world space, so it parallaxes during walks.
-
-  for (let layer = 0; layer < 4; layer++) {
-    const g = new T.PlaneGeometry(1, 1, 168, 9),
-      a = g.attributes.position
-    const C = [],
-      c = new T.Color()
-    for (let j = 0; j <= 9; j++)
-      for (let i = 0; i <= 168; i++) {
-        let u = (tau * (i % 168)) / 168,
-          v = j / 9,
-          k = layer
-        let r = 21 + layer * 15 + v * 17 + 2 * sin(u * 9 + layer)
-        let h = Math.max(
-          0,
-          2.45 +
-            sin(u * 6 + k * 3) * 1.6 +
-            cos(u * 17 - k) * 0.794 +
-            sin(u * 28 + 3 * k) * 0.615 +
-            cos(u * 115 + v * 11) * 0.461,
-        )
-        const y = -2.6 + (h + 3.77 + layer * 4.083) * (v < 0.67 ? v * 1.55 : (1 - v) * 3.2)
-        a.setXYZ(j * 169 + i, sin(u) * r, y, cos(u) * r)
-        c.set([0x99bf52, 0x4b9360, 0x176483, 0x1c6492][layer]).multiplyScalar(
-          0.834 + 0.352 * R() + 0.41 * sin(u * 14 + v * 3),
-        )
-        C.push(c.r, c.g, c.b)
-        if (j >= 4 && j <= 6 && layer < 2) {
-          const size = 0.574 + R() ** 2 * 2.413
-          let x = sin(u) * r,
-            z = cos(u) * r
-          const tint = R() < 0.61 ? 0x57873a : 0x779e33
-          bunch(1, x, y - 0.31, z, size * 0.823, size * 1.251, tint)
-          if (j === 5) bunch(0, x + 0.322, y + 0.06, z + 0.625, size * 1.12, size * 1.053, 0x92bc4c)
-        }
-      }
-    g.setAttribute('color', new T.Float32BufferAttribute(C, 3))
-    root.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })))
-  }
-}
 export function village(root, house, block) {
   const R = rng(8149),
     pick = (a) => a[Math.floor(R() * a.length)]
-  const B = kit(),
-    A = kit(),
-    { box, line, ball, rock, leaf } = A
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const A = kit(),
+    { box, line, ball, leaf } = A
+  const mat = timber(),
+    batches = villageBatches(root, mat)
   function put(name, x, y, z, size = 1, angle = 0, cast = true) {
+    if (['Cottage', 'Home', 'Bridge', 'HillFarm'].includes(name))
+      return batches.place(name, x, y, z, size, angle)
     const o = new T.Mesh(shape('hamlet_' + name), mat)
     o.position.set(x, y, z)
     o.rotation.y = angle
@@ -77,7 +42,12 @@ export function village(root, house, block) {
   pasture(root)
   const water = stream(root),
     { bunch, finish, time, detail } = meadow(root)
-  hills(root, R, bunch)
+  horizon(root, bunch)
+  const rotor = breeze(root, A),
+    particles = air(root, time)
+  cottages(bunch, A, -6.676, 7.126, 1, 0.41, true)
+  cottages(bunch, A, 9.56, -2.706, 1.112, -0.068, false)
+  verge(bunch, A)
   put('Home', -6.676, 0, 7.126, 1, 0.41)
   block(-6.78, 7.15, 6.348, 4.746)
   put('Home', 9.56, 0, -2.706, 1.112, -0.068)
@@ -98,25 +68,18 @@ export function village(root, house, block) {
     put('Cottage', x, height(x, z) - 0.21, z, s, a, false)
     block(x, z, 5.96 * s, 4.43 * s)
   }
-  for (let i = 0; i < 11; i++) {
-    let x = R() * 48 - 24
+  for (let i = 0; i < 8; i++) {
+    let x = -23 + i * 6.4 + R() * 1.348
     const z = -25 - R() * 1.9
-    put('Cottage', x, 2.42, z, 0.328 + R() * 0.245, R() * 0.9 - 0.43, false)
+    put('HillFarm', x, 2.42, z, 0.328 + R() * 0.245, R() * 0.9 - 0.43, false)
   }
-  const wheel = put('Wheel', 10.51, 1.917, 1.24)
+  const wheel = put('Wheel', 10.51, 1.917, 1.24, 1, 0, false)
   block(10.51, 1.04, 4.047, 1.579)
   box(wood, 10.52, 3.993, 0.309, 0.181, 0.085, 2.76)
   for (let j = 0; j < 5; j++) {
     box(oak, 10.153 + j * 0.181, 3.967, 0.355, 0.175, 0.084, 2.784)
   }
   for (const s of [-1, 1]) box(wood, 10.493 + s * 0.484, 4.021, 0.355, 0.142, 0.178, 2.84)
-  for (let j = 0; j < 35; j++) {
-    let z = 1.236 + (R() - 0.5) * 0.83
-    const x = 8.711 + R() * 0.19
-    B.line(j % 2 ? 0xc5fbff : 0x67c6e2, x - 0.27, -0.09, z, x, 1.065 + R() * 0.929, z, 0.028)
-    B.leaf(0xc3f3eb, x + R() * 0.891 - 0.837, -0.062, z + R() * 0.692, 0.322, 0.105, 0.346)
-  }
-  B.finish(root, false)
   for (const x of bridges) put('Bridge', x, 0, 4)
   for (let s of [-1, 1]) {
     const gate = put('Gate', 0, 0, 12.386)
@@ -149,56 +112,7 @@ export function village(root, house, block) {
       }
     }
     block(x, z, size * 1.84, size * 1.84)
-    const count = full ? 47 : 15
-    for (let i = 0; i < count; i++) {
-      let u = i * 2.39996,
-        v = Math.sqrt((i + 0.6) / count)
-      let r = (full ? 6.44 : 3.174) * v
-      let X = x + sin(u) * r * size,
-        Z = z + cos(u) * r * size
-      let Y = y + (8.39 - 4.35 * v * v + R() * 1.043 - (full ? 0 : 1.58)) * size
-      let w = size * (1.13 + R() * 0.827)
-      leaf(
-        pick([0x44702d, 0x356735, 0x25633b]),
-        X,
-        Y - 0.031 * size,
-        Z,
-        w * 0.64,
-        w * 0.343,
-        w * 0.64,
-        0,
-        u,
-        0,
-      )
-      for (let j = 0; j < (full ? 19 : 9); j++) {
-        let t = R() * tau,
-          angle = (R() - 0.5) * PI
-        const ref = cos(angle),
-          light = sin(angle) * 0.794 + cos(t) * ref * 0.294 + sin(t) * ref * 0.36 + R() * 0.369
-        const c =
-          light > 0.65
-            ? pick([0xcdef38, 0xfffb78, 0xe1f34c, 0xe5f755])
-            : light > 0.14
-              ? pick([0x98cb37, 0xd2e557, 0x82b739])
-              : light > -0.33
-                ? 0x589038
-                : 0x306941
-        bunch(
-          0,
-          X + w * sin(t) * ref,
-          Y + w * (sin(angle) * 0.592 - 0.622),
-          Z + w * cos(t) * ref,
-          w * 1.49,
-          w * 1.367,
-          c,
-        )
-      }
-      if (apple)
-        for (let j = 0; j < 4; j++) {
-          let a = R() * tau
-          leaf(red, X + w * sin(a), Y - w * 0.503, Z + w * cos(a), 0.132, 0.141, 0.14)
-        }
-    }
+    canopy(bunch, x, y, z, size, full, apple, A, R)
   }
   tree(0.323, -12.861, 0.976, false, true)
   for (const [x, z, s] of [
@@ -232,13 +146,13 @@ export function village(root, house, block) {
     if (d < -0.25 || (d < 0.15 && R() < 0.5)) continue
     let lush = Math.abs(z - 4) < 3.08 || Math.abs(z - 12.81) < 0.71
     if (x < -7.1 && x > -17 && z < -5 && z > -13) continue
-    let h = (lush ? 0.37 : 0.14) + R() * 0.31
+    let h = (lush ? 0.37 : 0.17) + R() * 0.36
     bunch(
       R() < (lush ? 0.561 : 0.153) ? pick([4, 4, 5, 5, 6]) : 3,
       x,
       height(x, z) - 0.023,
       z,
-      h * (1 + R()),
+      h * (1.1 + R() * 0.71),
       h,
     )
   }
@@ -247,31 +161,6 @@ export function village(root, house, block) {
       z = -5.348 - R() * 7.88
     if (trail(x, z) < 0.07) continue
     bunch(2, x, height(x, z) - 0.051, z, 0.684, 0.761 + R() * 0.403)
-  }
-  for (let s of [-1, 1]) {
-    for (let j = 0; j < 85; j++) {
-      let x = -23 + R() * 46,
-        z = 4 + s * (1.925 + R() * 0.386)
-      if (bridges.some((a) => Math.abs(a - x) < 1.64)) continue
-      let r = 0.112 + R() ** 2 * 0.553
-      leaf(
-        pick([0x839299, 0xbeb7a5, 0x8a9080, 0x61706b]),
-        x,
-        -0.082,
-        z,
-        r,
-        r * (0.483 + R() * 0.554),
-        r * 0.886,
-        R(),
-        R(),
-        R(),
-      )
-      bunch(4, x, 0.013, 4 + s * 2.466, 0.52, 0.468)
-    }
-    for (let j = 0; j < 6; j++) {
-      let x = s * (3.098 + R() * 1.758)
-      bunch(7, x, 0, 12.317 + R() * 0.69, 0.872, 0.929 + R() * 0.536)
-    }
   }
   for (const [x, z, count, dx, dz] of [
     [-13, -3.92, 5, 1.313, 0],
@@ -293,8 +182,7 @@ export function village(root, house, block) {
   }
   for (let i = 0; i < 4; i++) {
     const x = 4.3 + (i % 2) * 1.46,
-      z = 8.25 + Math.floor(i / 2) * 2.92,
-      kind = house.beds[i]
+      z = 8.25 + Math.floor(i / 2) * 2.92
     box(wood, x, 0.128, z, 1.305, 0.256, 1.257)
     for (let s of [-1, 1]) {
       box(rawWood, x + s * 0.639, 0.185, z, 0.068, 0.37, 1.39)
@@ -311,6 +199,7 @@ export function village(root, house, block) {
       for (let a = 0; a < 5; a++) {
         const X = x - 0.42 + 0.195 * a
         line(0x598725, X, 0.277, z - 0.43, X + 0.039, 1.239, z - 0.397, 0.018)
+        bunch(8, X, 0.321, z - 0.423, 0.397, 0.683 + a * 0.058, 0x88bd45)
         for (let j = 0; j < 4; j++)
           leaf(
             j % 2 ? 0x5a9e28 : 0x85b536,
@@ -324,44 +213,91 @@ export function village(root, house, block) {
             0,
             j % 2 ? 0.359 : -0.443,
           )
-        if (a % 2) ball(red, X, 0.877, z - 0.297, 0.078, 0.084, 0.083)
+        if (a % 2) {
+          ball(red, X, 0.877, z - 0.297, 0.078, 0.084, 0.083)
+          leaf(0xf78322, X + 0.097, 0.725, z - 0.278, 0.065, 0.079, 0.063)
+        }
       }
     }
     block(x, z, 1.338, 1.393)
     for (let j = 0; j < 6; j++) {
       let X = x + ((j % 2) - 0.5) * 0.557,
         Z = z + (Math.floor(j / 2) - 1) * 0.357
-      bunch(kind ? 4 : 3, X, 0.212, Z, 0.562, kind ? 0.571 : 0.326)
-      if (kind) rock([gold, red, cream, blue, 0xf57ac3][kind], X, 0.761, Z, 0.133, 0.143, 0.138)
+      bunch(3, X, 0.212, Z, 0.562, 0.38)
     }
   }
-  if (house.lamps)
-    for (let i = -3; i < 4; i++) {
-      line(wood, i * 1.3, 3.5, 10, i * 1.3, 3, 10, 0.03)
-      ball(gold, i * 1.3, 2.8, 10, 0.24, 0.32, 0.24)
-    }
+  let produce
+  function garden(state) {
+    if (produce) discard(produce)
+    const tools = kit(),
+      { leaf, line, ball } = tools
+    state.beds.forEach((kind, i) => {
+      if (!kind) return
+      const x = 4.3 + (i % 2) * 1.46,
+        z = 8.25 + Math.floor(i / 2) * 2.92
+      for (let j = 0; j < 6; j++) {
+        const X = x + ((j % 2) - 0.5) * 0.557,
+          Z = z + (Math.floor(j / 2) - 1) * 0.357
+        line(leafy, X, 0.31, Z, X, 0.802, Z, 0.018, 1, 5)
+        for (let m = 0; m < 5; m++) {
+          const a = (m * tau) / 5
+          leaf(
+            [gold, red, cream, blue, 0xf57ac3][kind],
+            X + 0.083 * sin(a),
+            0.761 + 0.09 * cos(a),
+            Z,
+            0.076,
+            0.106,
+            0.055,
+            0,
+            0,
+            -a,
+          )
+        }
+        leaf(gold, X, 0.761, Z + 0.041, 0.079, 0.078, 0.069)
+      }
+    })
+    if (state.lamps)
+      for (let i = -3; i < 4; i++) {
+        line(wood, i * 1.3, 3.5, 10, i * 1.3, 3, 10, 0.03)
+        ball(gold, i * 1.3, 2.8, 10, 0.24, 0.32, 0.24)
+      }
+
+    produce = tools.finish(root, false)
+  }
+  garden(house)
   for (let i = 0; i < 46; i++) {
     let x = R() * 45 - 22,
       z = R() > 0.5 ? -19 : 19
     bunch(1, x, height(x, z) - 0.167, z, 2.72, 1.65, 0x74a734)
   }
-  for (let i = 0; i < 31; i++) {
-    let z = R() * 1.43 + 7.32,
-      x = R() * 2.14 - 4.39
-    bunch(i % 6 === 0 ? 7 : 5, x, 0, z, 0.652, 0.649 + R() * 0.626)
-  }
   for (let i = 0; i < 39; i++) {
     const a = (tau * i) / 39
-    bunch(i % 2, 0.273 + 1.36 * sin(a), 0.03, -12.72 + 1.327 * cos(a), 0.834, 0.641, 0x79a128)
+    bunch(i % 4 === 0 ? 4 : 10, 0.273 + 1.5 * sin(a), 0.045, -12.72 + 1.521 * cos(a), 0.914, 0.693)
   }
-  A.finish(root, false)
+  A.finish(root, true, mat)
   finish()
-  return (t, flow = 5, dt, reduced) => {
-    detail(reduced)
+  batches.finish()
+  let lastBake, lastQuality
+  const vp = new T.Matrix4(),
+    lastVP = new T.Matrix4()
+  function animate(t, flow = 5, dt, reduced, camera, bake = false) {
+    camera.updateMatrixWorld()
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    if (bake !== lastBake || reduced !== lastQuality || !vp.equals(lastVP)) {
+      detail(reduced, camera, batches.update(vp, bake))
+      lastVP.copy(vp)
+      lastQuality = reduced
+      lastBake = bake
+    }
+    rotor(t)
+    particles(flow)
     wheel.rotation.z += flow * 0.12 * dt
-    water.value = t
+    water(t, flow)
     time.value = t
   }
+  animate.garden = garden
+  return animate
 }
 const rawWood = 0xb67943
 export function indoor(parent, zone, color, block) {

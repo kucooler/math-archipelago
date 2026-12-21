@@ -144,6 +144,7 @@ function start(g) {
   if (G === 'water') {
     D.a = S.data.house.gates?.[0] || 0
     D.b = S.data.house.gates?.[1] || 0
+    S.game?.flow(D.a + D.b)
   }
   render()
 }
@@ -559,7 +560,8 @@ export async function gameAction(a, el) {
 }
 export function syncGates() {
   const gates = S.data.house.gates || [0, 0]
-  S.game?.flow(gates[0] + gates[1])
+  // Run the demonstration wheel until a family starts its first water puzzle.
+  if (S.data.house.gates || G === 'water') S.game?.flow(gates[0] + gates[1])
   if (G === 'water' && $('#overlay progress')) {
     ;[D.a, D.b] = gates
     render()

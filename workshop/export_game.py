@@ -11,6 +11,7 @@ required = {
     "mq_Skin",
     "hamlet_Oak",
     "hamlet_Home",
+    "hamlet_HillFarm",
     "hamlet_Bridge",
 }
 absent = required - set(bpy.context.scene.objects.keys())

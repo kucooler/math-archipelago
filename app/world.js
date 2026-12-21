@@ -54,7 +54,7 @@ export async function createWorld(el) {
     sun = new T.DirectionalLight(0xffecd3, 2.674)
   scene.add(sun, sun.target, new T.HemisphereLight(0xfffeff, 0xf5dfd4, 1.775))
   sun.castShadow = true
-  Object.assign(sun.shadow.camera, { left: -14, right: 14, bottom: -14, top: 14, near: 0.2, far: 64 })
+  sun.shadow.camera.near = 0.2
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.normalBias = 0.026
   sun.shadow.bias = -0.00022
@@ -63,6 +63,7 @@ export async function createWorld(el) {
   const ctrl = new AbortController(),
     on = (e, k, f) => e.addEventListener(k, f, { signal: ctrl.signal })
   let id = S.data.id,
+    exterior,
     map,
     zone = '',
     out,
@@ -92,10 +93,9 @@ export async function createWorld(el) {
     prev = performance.now(),
     last = 0,
     check = 0,
-    lastShadow = 0,
     count = 0,
     period = 0,
-    water = 5
+    water = S.data.house.gates?.reduce((a, b) => a + b, 0) ?? 5
   const actors = {},
     obj = () => actors[id].root
   let low = matchMedia('(pointer:coarse)').matches
@@ -126,6 +126,15 @@ export async function createWorld(el) {
       if (position) a.root.position.copy(position)
       a.root.rotation.y = angle ?? PI
     }
+    if (a.outside !== out) {
+      a.outside = out
+      a.shadow.material.uniforms.outdoors.value = out
+      a.root.traverse((m) => {
+        if (!m.isMesh) return
+        m.userData.originalCast ??= m.castShadow
+        m.castShadow = !out && m.userData.originalCast
+      })
+    }
     a.root.visible = true
     return a
   }
@@ -141,6 +150,16 @@ export async function createWorld(el) {
       return false
     return !blocks.some(([a, b, w, d]) => abs(a - x) < w / 2 + 0.18 && abs(b - z) < d / 2 + 0.18)
   }
+  function appearance() {
+    return out ? JSON.stringify([S.data.house.beds, S.data.house.lamps]) : S.data.roster[zone]?.room
+  }
+  function syncGarden() {
+    const next = appearance()
+    if (exterior.skin !== next) {
+      tick.garden(S.data.house)
+      exterior.skin = next
+    }
+  }
   function change(name, x, z) {
     if (ids.includes(name) && S.data.roster[name].room === null) {
       toast('请先让房间主人邀请你')
@@ -152,12 +171,30 @@ export async function createWorld(el) {
     zone = name
     out = name === 'village'
     placeList = locations(zone)
-    if (map) discard(map)
-    map = group(scene)
-    blocks = []
-    skin = JSON.stringify([S.data.house.beds, S.data.house.lamps, S.data.roster[zone]?.room])
-    const block = (...a) => blocks.push(a)
-    tick = out ? village(map, S.data.house, block) : indoor(map, zone, S.data.roster[zone]?.room, block)
+    if (map && map !== exterior?.map) discard(map)
+    if (exterior) exterior.map.visible = out
+    skin = appearance()
+    if (out && exterior) {
+      ;({ map, blocks, tick } = exterior)
+      syncGarden()
+    } else {
+      map = group(scene)
+      const obstacles = []
+      const block = (...a) => obstacles.push(a)
+      blocks = obstacles
+      tick = out ? village(map, S.data.house, block) : indoor(map, zone, skin, block)
+      if (out) exterior = { map, tick, blocks, skin }
+    }
+    const radius = out ? 26 : 14
+    Object.assign(sun.shadow.camera, {
+      left: -radius,
+      right: radius,
+      top: radius,
+      bottom: -radius,
+      far: 75,
+    })
+    sun.shadow.camera.updateProjectionMatrix()
+    renderer.shadowMap.needsUpdate = true
     scene.fog = out ? new T.FogExp2(0xb4dff7, 0.0157) : null
     sky.visible = out
     scene.background = new T.Color(out ? 0xbbddf4 : 0xfae1b3)
@@ -194,8 +231,8 @@ export async function createWorld(el) {
       return
     }
     if (S.data.house.gates) water = S.data.house.gates.reduce((a, b) => a + b, 0)
-    if (skin !== JSON.stringify([S.data.house.beds, S.data.house.lamps, S.data.roster[zone]?.room]))
-      change(zone)
+    if (out) syncGarden()
+    else if (skin !== appearance()) change(zone)
   }
   function go(key) {
     if (!out && !placeList.some((p) => p[0] === key) && locations('village').some((p) => p[0] === key))
@@ -432,15 +469,21 @@ export async function createWorld(el) {
     camera.lookAt(fx, p.y + focus, fz)
     const reduced = qualityScale < 0.95 || (low && localStorage.quality !== 'high')
     for (const a of Object.values(actors))
-      if (a.root.visible) a.detail(camera.position.distanceTo(a.root.position), reduced)
-    if (renderer.shadowMap.enabled && (!reduced || now - lastShadow > 83)) {
-      renderer.shadowMap.needsUpdate = true
-      lastShadow = now
-    }
+      if (a.root.visible) {
+        a.detail(camera.position.distanceTo(a.root.position), reduced)
+      }
     sky.position.copy(camera.position)
-    sun.position.set(p.x + 9, 16, p.z + 7)
-    sun.target.position.copy(p)
-    tick(clock, water, dt, reduced)
+    // Hold a single sun-space depth texture for the static village. Actors
+    // use projected contact shadows. Moving casters still work indoors.
+    if (out) {
+      sun.position.set(18, 32, 14)
+      sun.target.position.set(0, 0, 0)
+    } else {
+      sun.position.set(p.x + 9, 16, p.z + 7)
+      sun.target.position.copy(p)
+      renderer.shadowMap.needsUpdate = true
+    }
+    tick(clock, water, dt, reduced, camera, renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate)
     if (!path.length)
       target = placeList
         .filter((a) => hypot(p.x - a[3], p.z - a[4]) < (out ? 2.04 : 1.6))

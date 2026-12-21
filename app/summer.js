@@ -1,421 +1,237 @@
 import * as T from 'three'
-import { rng } from './mesh.js'
-import { height, bridges } from './places.js'
-const { sin, cos, abs, min, max, PI } = Math
-const tau = PI * 2
-// The repeat noise is sampled with mip filtering in both the cloud and stream shaders.
-function noise() {
-  const R = rng(578)
-  const pixels = new Uint8Array(256 * 256)
-  for (let i = 0; i < pixels.length; i++) pixels[i] = R() * 256
-  const t = new T.DataTexture(pixels, 256, 256, T.RedFormat)
-  t.wrapS = t.wrapT = T.RepeatWrapping
-  t.minFilter = T.LinearMipMapLinearFilter
-  t.magFilter = T.LinearFilter
-  t.generateMipmaps = t.needsUpdate = true
-  return t
+import { paintMap } from './models.js'
+import { height } from './places.js'
+
+// All surfaces sample one tileable RGB sheet. R carries fine grain, G the
+// long fibres of sawn wood, and B the broad pattern for sunlight and water.
+export function timber() {
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.pigments = { value: paintMap('grain') }
+    shader.vertexShader =
+      'varying vec3 locationWS; varying vec3 localP;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+    #include <project_vertex>
+    vec4 wp=vec4(transformed,1.);
+    #ifdef USE_INSTANCING
+      wp=instanceMatrix*wp;
+    #endif
+    locationWS=(modelMatrix*wp).xyz;
+    localP=position;
+   `,
+      )
+    shader.fragmentShader =
+      'uniform sampler2D pigments; varying vec3 locationWS; varying vec3 localP;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+    #include <color_fragment>
+    vec3 p=localP;
+    vec3 col=diffuseColor.rgb;
+    vec2 uv=vec2(p.x+p.z,p.y+.38*p.z);
+    vec3 grain=texture2D(pigments,uv*.458).rgb;
+    float fleck=texture2D(pigments,uv*2.63).r;
+    float wood=step(col.b*2.,col.r)*(1.-step(.65,col.r));
+    float fibre=texture2D(pigments,vec2(p.y*.31,(p.x+p.z)*.413)).g;
+    float grainValue=mix(.48,(grain.g*.38+fibre*.62)*.722,wood);
+    float brightness=.98+.348*(grain.r-.5)+.236*(fleck-.5)+1.384*(grainValue-.474);
+    float ao=smoothstep(-.126,.76,locationWS.y);
+    brightness*=.682+.344*ao;
+    diffuseColor.rgb*=max(.43,brightness);
+    // Cool pooled shadows beneath eaves and panels, warmer worn edges.
+    diffuseColor.rgb+=max(.0,fleck-.583)*vec3(.116,.078,.035);
+    #ifdef USE_INSTANCING
+      // Soft contact under overhanging roof boards and behind flower boxes.
+      float wall=step(2.0,abs(p.z))*step(abs(p.z),2.16);
+      float sill=length((vec2(abs(p.x),p.y)-vec2(2.16,1.17))*vec2(.78,1.56));
+      float eave=smoothstep(2.52,3.56,p.y+.14*grain.b)*(1.-step(3.58,p.y));
+      eave+=.79*smoothstep(4.88,5.87,p.y+.783*abs(p.x))*step(3.58,p.y);
+      float shade=wall*max(eave,1.-smoothstep(.22,.91,sill));
+      shade=max(shade,step(2.99,abs(p.x))*step(abs(p.x),3.09)*eave);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.415,.472,.641),shade);
+    #endif
+   `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+    vec3 P=locationWS;
+    vec2 dp=P.xz-P.y*vec2(.535,.39);
+    float speck=texture2D(pigments,dp*.159).b*.57+texture2D(pigments,dp*.517).r*.43;
+    float dapples=smoothstep(.445,.549,speck);
+    float leafMask=max(1.-smoothstep(1.,5.95,length(dp-vec2(-4.92,8.686))),1.-smoothstep(1.4,6.86,length(dp-vec2(-.46,-12.42))));
+    leafMask=max(leafMask,1.-smoothstep(3.4,6.2,length(dp-vec2(-3.5,15.31))));
+    outgoingLight*=mix(vec3(1.161,1.077,.987),vec3(.428,.544,.745),dapples*leafMask);
+    outgoingLight+=vec3(.012,.016,.027)*(.66+.34*grain.b);
+    #include <opaque_fragment>
+   `,
+        )
+  }
+  return mat
 }
 export function summerSky() {
-  const tex = noise()
   const shader = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { map: { value: tex } },
     vertexShader:
-      'varying vec3 p;void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 p;
-   uniform sampler2D map;
-   float cloud(vec2 u){
-    return texture2D(map,u).r*.52+texture2D(map,u*2.13).r*.25+texture2D(map,u*4.43).r*.142+texture2D(map,u*9.3).r*.061+texture2D(map,u*20.3).r*.027;
-   }
    void main(){
     vec3 d=normalize(p);
-    vec2 uv=d.xz/(max(d.y,.012)*.443+.219)*.029;
-    float h=smoothstep(.047,.381,d.y);
-    vec3 sky=mix(vec3(.86,.968,.996),vec3(.081,.569,.932),sqrt(h));
-    sky=mix(sky,vec3(.106,.331,.778),smoothstep(.39,.88,d.y));
-    float c=cloud(uv)-.302-.381*smoothstep(.044,.402,d.y);
-    float silver=cloud(uv+vec2(.001,-.001))-.488;
-    vec3 white=mix(vec3(1.),vec3(.72,.836,.995),smoothstep(.014,.076,silver)*.85);
-    sky=mix(sky,white,smoothstep(-.009,.018,c));
+    vec3 sky=mix(vec3(.968,.999,1.),vec3(.175,.698,.996),smoothstep(-.075,.274,d.y));
+    sky=mix(sky,vec3(.012,.369,.871),smoothstep(.205,.613,d.y));
+    float sun=max(0.,dot(d,normalize(vec3(.526,.698,.419))));
+    sky+=vec3(.889,.652,.331)*(.24*pow(sun,14.)+.93*pow(sun,410.));
     gl_FragColor=vec4(sky,1.);
    }`,
   })
-  shader.map = tex
-  const sky = new T.Mesh(new T.SphereGeometry(117, 32, 20), shader)
+  const sky = new T.Mesh(new T.SphereGeometry(117, 24, 12), shader)
   sky.renderOrder = 5
   return sky
 }
 export function stream(root) {
-  const tex = noise(),
-    time = { value: 0 }
+  const time = { value: 0 },
+    speed = { value: 1 }
   const mat = new T.ShaderMaterial({
-    uniforms: { map: { value: tex }, t: time },
+    uniforms: { ripple: { value: paintMap('grain') }, t: time, flow: speed },
     vertexShader: `
- varying vec3 loc;
- void main(){vec4 p=modelMatrix*vec4(position,1.);loc=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
-    fragmentShader: `varying vec3 loc;
- uniform sampler2D map;
- uniform float t;
+ varying vec3 loc;varying vec2 v;
+ void main(){v=uv;vec4 p=modelMatrix*vec4(position,1.);loc=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+    fragmentShader: `
+ varying vec3 loc;varying vec2 v;
+ uniform sampler2D ripple;
+ uniform float t;uniform float flow;
  void main(){
   vec2 p=loc.xz;
-  vec2 q=vec2(p.x-.45*t,p.y*2.85);
-  float n=texture2D(map,q*.012).r;
-  float d=texture2D(map,(q+vec2(.25*t,n*.42))*.035).r;
-  float a=texture2D(map,(q+vec2(.328*t,n*.56))*.048).r;
-  float shore=smoothstep(.79,2.2,abs(p.y-4.)+n*.32);
-  float w=abs(p.y-4.);
-  float shade=smoothstep(.75,1.85,min(abs(p.x),min(abs(p.x+16.),abs(p.x-15.)))+.36*d);
-  vec3 c=mix(vec3(.109,.586,.695),vec3(.221,.826,.808),.46*n+.38*d+.45*shore);
-  c*=.72+.28*shade;
-  c=mix(c,vec3(.633,.932,.952),smoothstep(.708,.78,a)*.78);
-  c+=.49*max(smoothstep(.776,.837,.4*n+.6*d),smoothstep(1.86,1.939,w+.14*a));
+  vec2 w=vec2(p.x-t*.437,p.y*2.59);
+  vec3 a=texture2D(ripple,w*.137).rgb;
+  vec3 b=texture2D(ripple,(w+vec2(.58*t+a.r,a.b*.756))*.224).rgb;
+  float spark=texture2D(ripple,vec2(p.x-t*.511,p.y*6.83+a.r)*.367).r;
+  float bank=abs(p.y-4.)+(a.b-.51)*.39;
+  float d=smoothstep(.92,2.03,bank);
+  float shadow=min(abs(p.x),min(abs(p.x+16.),abs(p.x-15.)));
+  float sun=smoothstep(1.22,2.21,shadow+b.r*.42);
+  vec3 bottom=mix(vec3(.079,.577,.606),vec3(.482,.839,.581),a.b*.41+b.r*.51);
+  vec3 water=mix(vec3(.015,.342,.487),vec3(.09,.875,.879),a.b*.52+b.r*.53);
+  vec3 c=mix(water,bottom,d);
+  float jitter=.623*(a.b-.5)+.853*(b.r-.5)+.721*(spark-.51);
+  float column=texture2D(ripple,vec2(.115*(p.x+jitter),.026*p.y)).b;
+  float mirror=smoothstep(.325,.741,column+.19*jitter);
+  vec3 reflection=mix(vec3(.039,.194,.219),vec3(.699,.896,.982),mirror);
+  c=mix(c,reflection,(.182+.55*d)*(.46+.76*a.b));
+  c*=.52+.487*sun;
+  // Refracted lattice in the shallows and broken silver highlights.
+  vec2 ray=p*vec2(5.,11.)+jitter*1.65;
+  float lines=sin(ray.x+.46*t)+sin(ray.y-.97*t)+sin(.647*ray.y-.739*ray.x+.81*t);
+  c+=vec3(.238,.213,.121)*d*(1.-smoothstep(.013,.153,abs(lines)));
+  float foam=smoothstep(1.943,2.018,bank+.226*(b.r-.52));
+  float radius=length((p-vec2(8.139,2.266))*vec2(.914,1.687))+.452*(b.r-.5);
+  float ring=abs(fract(radius*2.33-.929*t)-.5);
+  foam+=flow*(1.-smoothstep(.635,1.741,radius))*((1.-smoothstep(.038,.139,ring))+1.-smoothstep(.09,.517,radius));
+  float glare=smoothstep(.588,.663,.493*spark+.267*a.r+.24*b.r);
+  c+=vec3(.867,.799,.694)*max(foam,glare);
+  c+=.129*smoothstep(.519,.611,b.r*.63+spark*.37);
   gl_FragColor=vec4(c,1.);
  }`,
   })
-  mat.map = tex
-  const river = new T.Mesh(new T.PlaneGeometry(92, 4.8), mat)
-  river.position.set(0, -0.115, 4)
-  river.rotation.x = -PI / 2
+  const river = new T.Mesh(new T.PlaneGeometry(88, 4.72), mat)
+  river.position.set(0, -0.114, 4)
+  river.rotation.x = -Math.PI / 2
   root.add(river)
-  return time
-}
-function newCanvas(w, h) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  return canvas.getContext('2d')
-}
-function colorMap(ctx) {
-  const t = new T.CanvasTexture(ctx.canvas)
-  t.colorSpace = T.SRGBColorSpace
-  return t
-}
-// Draw the grasses, blossoms, ear spikes and leaf sprays once at load. Clusters
-// in the meadow are separate positioned planes with a shared wind field.
-function leaves() {
-  const c = newCanvas(1024, 512),
-    R = rng(827)
-  function oval(x, y, r, h, a, color) {
-    c.beginPath()
-    c.ellipse(x, y, r, h, a, 0, tau)
-    c.fillStyle = color
-    c.fill()
+  // The mill race follows the rim of the wheel, breaking into narrow sheets
+  // and white streaks just above the rocks. Use a single moving UV surface.
+  const race = new T.PlaneGeometry(1, 1, 14, 18),
+    a = race.attributes.position
+  for (let i = 0; i < a.count; i++) {
+    const u = race.attributes.uv.getX(i),
+      v = 1 - race.attributes.uv.getY(i)
+    const angle = Math.min(v * 2.59, 1.626)
+    a.setXYZ(
+      i,
+      10.51 - 2.162 * Math.sin(angle) - 0.26 * v * v + 0.026 * Math.sin(u * 24),
+      1.92 + 2.166 * Math.cos(angle) - Math.max(0, v - 0.627) * 4.99,
+      1.28 + (u - 0.5) * 0.836 + v * v * v * 0.949,
+    )
   }
-  for (let k = 0; k < 8; k++) {
-    c.save()
-    c.translate((k % 4) * 256, Math.floor(k / 4) * 256)
-    c.beginPath()
-    c.rect(2, 2, 252, 252)
-    c.clip()
-    if (k < 2) {
-      for (let j = 0; j < 561; j++) {
-        const a = R() * tau,
-          r = R() ** 0.591 * 118
-        let x = 128 + cos(a) * r,
-          y = 128 + sin(a) * r * 0.94
-        let f = Math.floor(min(255, 151 + R() * 94 + (130 - y) * 0.49))
-        oval(
-          x,
-          y,
-          4 + R() * 5,
-          7 + R() * 8,
-          2.4 * sin(x * 0.027) + R(),
-          'rgb(' + [f, f, min(255, f + 7)] + ')',
-        )
-      }
-    } else if (k === 2) {
-      for (let j = 0; j < 33; j++) {
-        let x = 18 + R() * 221
-        let y = 27 + R() * 86
-        let a = R() * 0.58
-        oval(x - 28, 182, 3, 123, a, '#d88b2c')
-        for (let i = 0; i < 5; i++)
-          oval(
-            x - i * 11 * a,
-            y + i * 10,
-            5,
-            10,
-            a + (i % 2 ? 0.53 : -0.53),
-            R() < 0.5 ? '#ffcc60' : '#ffec8e',
-          )
-      }
-    } else {
-      for (let j = 0; j < 53; j++) {
-        let x = 24 + R() * 203,
-          y = 49 + R() * 144 + abs(x - 128) * 0.492
-        let a = (R() - 0.5) * 0.94
-        c.fillStyle = ['#75a62a', '#92c947', '#d1d944', '#629636', '#a4c445'][j % 5]
-        c.beginPath()
-        c.moveTo(x * 0.793 + 22 - 7, 259)
-        c.quadraticCurveTo(x - 4, 202, x + a * 95, y)
-        c.quadraticCurveTo(x + 7, 201, x * 0.793 + 29, 259)
-        c.fill()
-      }
-      if (k > 3) {
-        const large = k === 7
-        for (let j = 0; j < (large ? 2 : 9); j++) {
-          let x = 32 + R() * 192,
-            y = 25 + R() * 133,
-            r = 9 + R() * 11
-          if (large) {
-            x = 73 + j * 111
-            y = 64 + 83 * j
-            r = 53
-          }
-          oval(x, y + 131, 3.8, 133, 0, '#649432')
-          oval(x - 15, y + 53, 22, 9, 0.73, '#94bb31')
-          oval(x + 14, y + 39, 23, 10, -0.63, '#507d26')
-          for (let i = 0; i < (large ? 14 : 7); i++) {
-            let a = (tau * i) / (large ? 14 : 7)
-            oval(
-              x + r * 0.61 * sin(a),
-              y + r * 0.61 * cos(a),
-              r * 0.283,
-              r * 0.535,
-              -a,
-              large
-                ? ['#f9a915', '#ffd734', '#ffc22d'][i % 3]
-                : ['#fffef4', '#ffcc30', '#b99aff'][k - 4],
-            )
-          }
-          oval(x, y, r * 0.397, r * 0.397, 0, large ? '#914929' : '#ffa328')
-          if (large) {
-            oval(x, y, r * 0.27, r * 0.27, 0, '#6c391b')
-            for (let d = 0; d < 65; d++) {
-              let a = d * 2.4,
-                k = Math.sqrt(d / 65) * r * 0.373
-              oval(x + sin(a) * k, y + cos(a) * k, 0.887, 1.21, a, '#b27433')
-            }
-          }
-        }
-      }
-    }
-    c.restore()
+  race.computeBoundingSphere()
+  const fall = new T.Mesh(
+    race,
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: mat.uniforms,
+      vertexShader:
+        'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `uniform sampler2D ripple;uniform float t;uniform float flow;varying vec2 v;
+     void main(){
+      float a=texture2D(ripple,vec2(v.x*.627,v.y*.111+.104*t)).r;
+      float b=texture2D(ripple,vec2(v.x*.394,v.y*.198+t*.234)).b;
+      float strand=sin(v.x*42.+1.132*sin(v.y*17.+t*13.)+1.48*b)*.067;
+      float w=.413*a+.587*b+strand+.029*sin(v.y*116.+t*66.);
+      if(w<.54-.079*flow||abs(v.x-.5)>.234+flow*.228)discard;
+      gl_FragColor=vec4(mix(vec3(.524,.736,.814),vec3(1.,.996,.974),smoothstep(.464,.631,w)+.414*smoothstep(.32,.431,abs(v.x-.5))),1.);
+     }`,
+    }),
+  )
+  root.add(fall)
+  return (t, f) => {
+    time.value = t
+    speed.value = Math.min(1, f / 6)
+    fall.visible = f > 0
   }
-  const tex = colorMap(c)
-  tex.flipY = false
-  return tex
-}
-export function meadow(root) {
-  const time = { value: 0 },
-    tex = leaves(),
-    pos = [],
-    sizes = [],
-    colors = [],
-    uv = [],
-    ix = [],
-    extra = []
-  let mesh
-  function bunch(kind, x, y, z, w, h, color = 0xffffff) {
-    const i = pos.length / 3,
-      c = new T.Color(color)
-    for (const [a, b] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      pos.push(x, y, z)
-      sizes.push((a - 0.5) * w, b * h, w)
-      colors.push(c.r, c.g, c.b)
-      uv.push(((kind % 4) + 0.009 + 0.982 * a) / 4, (Math.floor(kind / 4) + 0.991 - 0.982 * b) / 2)
-    }
-    const slot = kind !== 7 && (i / 4) % 3 === 1 ? extra : ix
-    slot.push(i, i + 1, i + 2, i, i + 2, i + 3)
-  }
-  function finish() {
-    const geom = new T.BufferGeometry()
-    for (const [n, v, k] of [
-      ['position', pos, 3],
-      ['size', sizes, 3],
-      ['tint', colors, 3],
-      ['uv', uv, 2],
-    ])
-      geom.setAttribute(n, new T.Float32BufferAttribute(v, k))
-    geom.setIndex(ix.concat(extra))
-    const mat = new T.ShaderMaterial({
-      uniforms: { map: { value: tex }, time },
-      vertexShader: `
-    uniform float time;
-    attribute vec3 size;
-    attribute vec3 tint;
-    varying vec2 v;
-    varying vec3 c;
-    void main(){
-      vec3 p=position;
-      vec3 side=normalize(vec3(viewMatrix[0].x,0.,viewMatrix[2].x));
-      float wave=sin(p.z*2.4+p.x*1.1+time*1.84);
-      vec4 src=modelViewMatrix*vec4(p,1.);
-      float farLeaf=step(.5,uv.y);
-      float fade=1.-farLeaf*smoothstep(14.,26.,-src.z);
-      p+=side*(size.x+size.y*(.021+.059*farLeaf)*wave)*fade;
-      p.y+=size.y*fade;
-      p.y-=farLeaf*min(.095,size.z*.153)*(1.-step(.004,size.y));
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      v=uv; c=tint*(.749+.304*clamp(size.y*3.,0.,1.));
-    }`,
-      fragmentShader: `
-    uniform sampler2D map;
-    varying vec2 v;
-    varying vec3 c;
-    void main(){
-     vec4 s=texture2D(map,v);
-     if(s.a<.512)discard;
-     float f=gl_FragCoord.z/gl_FragCoord.w;
-     gl_FragColor=vec4(mix(c*s.rgb,vec3(.49,.772,.978),min(.92,f*f*.000167)),1.);
-     #include <colorspace_fragment>
-    }`,
-    })
-    mat.map = tex
-    const m = (mesh = new T.Mesh(geom, mat))
-    m.frustumCulled = false
-    root.add(m)
-  }
-  return {
-    bunch,
-    finish,
-    time,
-    detail: (reduced) => mesh.geometry.setDrawRange(0, reduced ? ix.length : Infinity),
-  }
-}
-const trails = [
-  [0, 20, 0, -11, 1.29],
-  [-7, 10.743, 5, 9.9, 1],
-  [0, -3.11, 12, 1.11, 0.96],
-  [0, -3.11, -16, -8, 0.89],
-  [5, -2, 13, -11, 0.86],
-  [0, -8, 6, -14, 0.84],
-  ...bridges.slice(1).map((x) => [x, 11, x, -9, 0.93]),
-]
-export function trail(x, z) {
-  let d = 100
-  for (const [a, b, c, e, w] of trails) {
-    const u = c - a,
-      v = e - b,
-      t = max(0, min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v)))
-    d = min(d, Math.hypot(a + u * t - x, b + v * t - z) - w)
-  }
-  return d
 }
 export function pasture(root) {
-  const R = rng(7596),
-    c = newCanvas(1536, 1536)
-  c.scale(32, 32)
-  c.translate(24, 24)
-  c.fillStyle = '#accc5a'
-  c.fillRect(-24, -24, 48, 48)
-  function patch(x, z, w, h, r, col) {
-    c.fillStyle = col
-    c.beginPath()
-    c.ellipse(x, z, w, h, r, 0, tau)
-    c.fill()
+  const mat = new T.MeshLambertMaterial({ map: paintMap('field') })
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.grain = { value: paintMap('grain') }
+    s.fragmentShader =
+      'uniform sampler2D grain;\n' +
+      s.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+   #include <map_fragment>
+   vec2 p=vMapUv*48.;
+   vec3 flecks=texture2D(grain,p*.918).rgb;
+   float grit=texture2D(grain,p*3.).r;
+   float rough=.943+.571*(flecks.r-.5)+.449*(grit-.5);
+   diffuseColor.rgb*=rough*vec3(1.047,1.039,1.019);
+  `,
+      )
   }
-  for (let i = 0; i < 5198; i++)
-    patch(
-      R() * 48 - 24,
-      R() * 48 - 24,
-      R() * 1.71,
-      0.12 + R() * 0.656,
-      0.15,
-      ['#6b9a3c41', '#59793641', '#ffd5433d', '#fff37636'][i % 4],
-    )
-  for (const [x, z, X, Z, w] of trails) {
-    for (let i = 0; i < 350; i++) {
-      let t = R(),
-        r = w * (0.721 + R() * 0.293)
-      patch(x + (X - x) * t, z + (Z - z) * t, r, r, 0, '#d7b071')
-    }
-  }
-  // Each uneven paving stone has a dark lower bevel and a sunlit edge.
-  for (const [x, z, X, Z, w] of trails) {
-    for (let i = 0; i < Math.hypot(x - X, z - Z) * 12; i++) {
-      let t = R(),
-        a = x + (X - x) * t + (R() - 0.5) * w * 1.518,
-        b = z + (Z - z) * t + (R() - 0.5) * w * 1.52
-      let r = 0.134 + R() * 0.384
-      let pts = []
-      for (let j = 0; j < 7; j++)
-        pts.push([
-          a + sin(j * 0.898) * r * (0.94 + R() * 0.18),
-          b + cos(j * 0.898) * r * (0.52 + R() * 0.41),
-        ])
-      for (const [off, col] of [
-        [0.044, '#ad8456'],
-        [-0.021, '#fff4c6'],
-        [0, ['#e8c592', '#edcd9d', '#e2b98b', '#f4d7a6'][i % 4]],
-      ]) {
-        c.beginPath()
-        for (const [u, v] of pts) c.lineTo(u, v + off)
-        c.fillStyle = col
-        c.fill()
-      }
-    }
-  }
-  for (let i = 0; i < 32100; i++) {
-    patch(
-      R() * 48 - 24,
-      R() * 48 - 24,
-      0.027 + R() * 0.109,
-      0.012 + R() * 0.03,
-      R() * 2,
-      ['#fffaa974', '#5e783135', '#a87e432e'][i % 3],
-    )
-  }
-  for (const [x, z, w, h] of [
-    [0, -12, 6, 5],
-    [9.6, -2.46, 6, 4],
-    [-6.5, 7, 5.1, 4.54],
-    [-3, -5.49, 2.67, 2.02],
-    [3, -5.77, 2.72, 2.18],
-    [-8.5, 15, 7, 5.2],
-    [9, 16, 6, 5],
+  // Most of the courtyard is level. Keep only transition rows at banks and
+  // along the uphill road instead of tessellating both 48 m plains.
+  const P = [],
+    uv = [],
+    idx = [],
+    n = 97
+  for (const rows of [
+    [-24, -23, -22, -21, -20, -19, -18, -17, -16, -15, -14, -13, -12, -6, 1.24, 1.67, 2],
+    [6, 6.33, 6.76, 13, 24],
   ]) {
-    for (let j = 0; j < 221; j++) {
-      let a = R() * tau,
-        r = Math.sqrt(R())
-      patch(x + cos(a) * w * r, z + sin(a) * h * r, w * 0.16, h * 0.117, a, '#18355024')
-    }
-  }
-  // Dappled canopy occlusion remains visible on the low profile without shadow maps.
-  for (const [cx, cz, rad] of [
-    [-2.64, 14.758, 4.6],
-    [3.173, 14.93, 3.43],
-    [-2.79, 8.149, 2.89],
-    [0.092, -12.532, 5.34],
-    [-6.66, -1.77, 3.369],
-    [10, -11, 4.02],
-  ]) {
-    for (let i = 0; i < rad * rad * 52; i++) {
-      const a = R() * tau,
-        r = Math.sqrt(R()) * rad
-      patch(cx + sin(a) * r, cz + cos(a) * r, 0.079 + R() * 0.214, 0.058 + R() * 0.154, a, '#2b31582e')
-    }
-  }
-  const tex = colorMap(c)
-  tex.anisotropy = 4
-  function bed(z0, z1, dir) {
-    const g = new T.PlaneGeometry(48, z1 - z0, 96, 64)
-    g.rotateX(-PI / 2)
-    g.translate(0, 0, (z0 + z1) / 2)
-    let a = g.attributes.position
-    for (let i = 0; i < a.count; i++) {
-      let x = a.getX(i),
-        z = a.getZ(i)
-      let y = height(x, z)
-      if (abs(z - 4) < 2.55) {
-        const bank = 1 - min(1, (abs(z - 4) - 2) * 1.97)
-        z += bank * (0.13 * sin(x * 2) + 0.08 * cos(x * 4))
-        y = (-0.152 + 0.069 * sin(x * 1.75)) * bank
+    for (let j = 0; j < rows.length; j++)
+      for (let i = 0; i < n; i++) {
+        let x = i * 0.5 - 24,
+          z = rows[j],
+          y = height(x, z)
+        const k = P.length / 3
+        const bank = Math.max(0, 1 - (Math.abs(z - 4) - 2) * 1.902)
+        if (bank) {
+          z += bank * (0.134 * Math.sin(x * 2) + 0.114 * Math.cos(x * 4))
+          y = (-0.166 + 0.047 * Math.sin(x * 1.75)) * bank
+        }
+        P.push(x, y, z)
+        uv.push(0.5 + x / 48, 0.5 - z / 48)
+        if (i && j) idx.push(k - n - 1, k - 1, k, k - n - 1, k, k - n)
       }
-      a.setXYZ(i, x, y, z)
-      g.attributes.uv.setXY(i, x / 48 + 0.5, 0.5 - z / 48)
-    }
-    g.computeVertexNormals()
-    const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: tex }))
-    m.receiveShadow = true
-    root.add(m)
   }
-  bed(-24, 2)
-  bed(6, 24)
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(P, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  const ground = new T.Mesh(g, mat)
+  ground.receiveShadow = true
+  root.add(ground)
 }

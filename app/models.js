@@ -1,11 +1,30 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-const library = new Map()
+const library = new Map(),
+  textures = new Map()
+export const paintMap = (key) => textures.get(key)
+async function loadAssets() {
+  const loader = new T.TextureLoader()
+  const [model, ...images] = await Promise.all([
+    new GLTFLoader().loadAsync('/assets/summer.glb'),
+    ...['atlas', 'grain', 'field'].map((k) => loader.loadAsync('/assets/' + k + '.webp')),
+  ])
+  for (const [i, name] of ['atlas', 'grain', 'field'].entries()) {
+    const tex = images[i]
+    if (name !== 'grain') tex.colorSpace = T.SRGBColorSpace
+    if (name === 'atlas') tex.flipY = false
+    if (name === 'grain') tex.wrapS = tex.wrapT = T.RepeatWrapping
+    if (name === 'field') tex.anisotropy = 4
+    tex.userData.shared = true
+    textures.set(name, tex)
+  }
+  return model
+}
 let pending
 export async function loadSummer() {
   if (library.size) return
-  pending ??= new GLTFLoader().loadAsync('/assets/summer.glb')
+  pending ??= loadAssets()
   try {
     const { scene } = await pending
     scene.traverse((node) => {
@@ -27,6 +46,8 @@ export function shape(name) {
 export function disposeSummer() {
   for (const g of library.values()) g.dispose()
   library.clear()
+  for (const tex of textures.values()) tex.dispose()
+  textures.clear()
 }
 export function painted(part, dye = false) {
   const isFace = /Skin|Grin|Laugh|Eyes|Blink/.test(part)
@@ -119,12 +140,37 @@ export function contact(parent, radius = 0.37, strength = 0.45) {
   const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { strength: { value: strength } },
+    uniforms: { strength: { value: strength }, outdoors: { value: false } },
     vertexShader: `
  varying vec2 loc;
- void main(){loc=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 loc;uniform float strength;
- void main(){gl_FragColor=vec4(.164,.102,.098,strength*(1.-smoothstep(.08,1.,length(loc))));}`,
+ uniform bool outdoors;
+ float ground(float z){
+    if(z>2.&&z<6.)return .34*sin((z-2.)*.7854);
+    return min(2.9,pow(max(-z-12.,0.),1.5)*.08);
+ }
+ void main(){
+   loc=uv*2.-1.;
+   vec4 p=modelMatrix*vec4(position,1.);
+   if(outdoors){
+     // Extend the footprint along the light axis and conform to the bridge.
+     loc=loc*vec2(1.16,2.58)+vec2(0.,1.54);
+     vec2 direction=normalize(vec2(-9.,-7.));
+     vec2 side=vec2(-direction.y,direction.x);
+     p.xz=modelMatrix[3].xz+(direction*loc.y+side*loc.x)*length(modelMatrix[0].xyz)*.45;
+     p.y+=ground(p.z)-ground(modelMatrix[3].z);
+   }
+   gl_Position=projectionMatrix*viewMatrix*p;
+ }`,
+    fragmentShader: `varying vec2 loc;uniform float strength;uniform bool outdoors;
+ void main(){
+   float a=strength*(1.-smoothstep(.08,1.,length(loc)));
+   if(outdoors){
+     float body=length((loc-vec2(0.,1.52))*vec2(1.33,.705));
+     float head=length((loc-vec2(0.,3.03))*vec2(1.17,1.14));
+     a=max(a,.327*(1.-smoothstep(.7,1.16,min(body,head))));
+   }
+   gl_FragColor=vec4(.104,.102,.18,a);
+ }`,
   })
   const m = new T.Mesh(new T.PlaneGeometry(radius * 2, radius * 2), mat)
   m.rotation.x = -Math.PI * 0.5

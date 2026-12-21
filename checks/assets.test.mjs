@@ -25,7 +25,7 @@ test('夏日模型可独立载入，每个部件都保留了顶点色和有限�
   assert.ok(tris < 165000)
 })
 test('伊泽、麦琪及村庄需要的网格均存在，动作可单独驱动', () => {
-  let ids = ['Home', 'Cottage', 'Wheel', 'Bridge', 'Market', 'Fruit', 'Gate', 'Oak'].map(
+  let ids = ['Home', 'Cottage', 'HillFarm', 'Wheel', 'Bridge', 'Market', 'Fruit', 'Gate', 'Oak'].map(
     (n) => 'hamlet_' + n,
   )
   for (const k of ['iz', 'mq']) {
@@ -60,4 +60,22 @@ test('主桥中心线与行走高度一致，水轮以轴心旋转', () => {
     }
     assert.ok(Math.abs(y - height(0, z + 4)) < 0.065, 'z=' + z)
   }
+})
+
+test('远坡农舍保留屋脊和烟囱轮廓，面数低于近处农舍四分之一', () => {
+  const get = (name) => scene.getObjectByName('hamlet_' + name).geometry
+  const farm = get('HillFarm'),
+    house = get('Cottage')
+  assert.ok(farm.index.count * 4 < house.index.count)
+  for (const g of [farm, house]) g.computeBoundingBox()
+  assert.ok(Math.abs(farm.boundingBox.max.y - house.boundingBox.max.y) < 0.3)
+})
+test('户外三张 WebP 贴图的传输预算不超过 2 MiB', () => {
+  let sum = 0
+  for (const name of ['atlas', 'field', 'grain']) {
+    const data = readFileSync('public/assets/' + name + '.webp')
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP')
+    sum += data.length
+  }
+  assert.ok(sum <= 2 * 1024 * 1024)
 })

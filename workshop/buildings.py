@@ -49,6 +49,26 @@ def lantern(x, y, z):
             )
 
 
+def shingle(s, x, y, z, pigment):
+    # A folded clay tile. The exposed lip rounds off at the corners. The
+    # shared backing board closes the underside, so omit all hidden faces.
+    def surface(u, v):
+        side = abs(2 * u - 1)
+        run = (-0.233, 0.207 - 0.033 * side**4, 0.209 - 0.033 * side**4)[round(v * 2)]
+        drop = 0.075 if v == 1 else 0
+        ridge = 0.032 * (1 - side**2) - 0.011 * side**6
+        p = (
+            x + s * run * 0.831,
+            y + 0.029 - 0.56 * run + ridge - drop,
+            z + 0.419 * (u - 0.5),
+        )
+        return p, tint(
+            pigment, (1 if v == 0 else 1.13 if v == 0.5 else 0.53) - 0.15 * side**3
+        )
+
+    grid(4, 2, surface, reverse=s < 0, soft=False)
+
+
 def house(detail):
     box(cream, (0, 1.75, 0), (6, 3.54, 4))
     box(stone, (0, 0.17, 0), (6.14, 0.4, 4.12))
@@ -79,12 +99,12 @@ def house(detail):
                 0.111,
                 0.138,
             )
+            if a < 0:
+                continue
             for z in [-1.125, 0, 1.125]:
                 box(post, (s * 3, 1.77, z), (0.14, 3.49, 0.158))
             box(wood, (s * 2.995, 3.47, 0), (0.182, 0.239, 5.11))
             box(post, (s * 2.995, 0.51, 0), (0.135, 0.18, 4.15))
-            if a < 0:
-                continue
             for z in [-0.58, 0.58]:
                 box(blue, (s * 3, 1.819, z), (0.086, 1.34, 0.819))
                 for y in [1.157, 1.78, 2.498]:
@@ -114,12 +134,12 @@ def house(detail):
                 for i in range(12):
                     x = (0.16 + j * 0.322) * s
                     y = 6.191 - slope * abs(x) + R.uniform(-0.021, 0.018)
-                    box(
-                        jitter(R.choice([0xD46339, 0xE37B44, 0xCE5234]), 0.081),
-                        (x, y, -2.37 + i * 0.429 + 0.057 * (j % 2)),
-                        (0.487, 0.104, 0.425),
-                        (0, 0, -s * (theta - 0.096)),
-                        0.046,
+                    shingle(
+                        s,
+                        x,
+                        y,
+                        -2.37 + i * 0.429 + 0.057 * (j % 2),
+                        jitter(R.choice([0xC15836, 0xE17A47, 0xDA6643]), 0.083),
                     )
             for i in range(10):
                 x = 3.179 * s
@@ -176,21 +196,22 @@ def house(detail):
             box(wood, (x, y - 0.663 * k, 2.398), (1.2, 0.298, 0.322), chamfer=0.067)
             for j in S:
                 box(edge, (x, y - 0.661 * k + 0.098 * j, 2.562), (1.236, 0.045, 0.052))
-            for j in range(23):
-                xx = x + R.uniform(-0.589, 0.589)
-                yy = y - 0.493 * k + R.random() * 0.153
-                sph(
-                    jitter(0x629034),
-                    (xx, yy, 2.413 + R.random() * 0.141),
-                    (0.119, 0.137, 0.109),
-                    5,
-                    3,
+            # Dense flowers are instanced at runtime. Keep the wood slats,
+            # fasteners and a low volume of foliage for oblique angles.
+            for j in range(8):
+                box(
+                    jitter(raw),
+                    (x + (j - 3.5) * 0.14, y - 0.653 * k, 2.578),
+                    (0.133, 0.183, 0.05),
                 )
+            for j in S:
+                box(metal, (x + j * 0.464, y - 0.682 * k, 2.611), (0.045, 0.39, 0.029))
+                box(metal, (x + j * 0.464, y - 0.875 * k, 2.369), (0.055, 0.048, 0.519))
                 sph(
-                    R.choice([0xFF7E77, 0xFFE6A9, 0xFFF3E6, 0xFF98AD]),
-                    (xx, yy + 0.063, 2.583 + R.random() * 0.079),
-                    (0.082, 0.077, 0.064),
-                    5,
+                    jitter(0x548235),
+                    (x + 0.296 * j, y - 0.477 * k, 2.421),
+                    (0.321, 0.091, 0.18),
+                    6,
                     3,
                 )
     # Round-headed blue door, recessed diamond glazing, strap hinges and brass knocker.
@@ -212,6 +233,24 @@ def house(detail):
     box(stone, (0, 0.079, 2.516), (2.283, 0.158, 0.868), chamfer=0.068)
     if not detail:
         return
+    for s in S:
+        # Recessed side panes and pale slivers of reflected sky.
+        for z in (-0.58, 0.58):
+            box(0x45617A, (s * 3.044, 1.812, z), (0.044, 1.217, 0.731))
+            for i in S:
+                box(raw, (s * 3.07, 1.817, z + i * 0.371), (0.073, 1.331, 0.06))
+                box(0x799FBA, (s * 3.067, 2.146, z + i * 0.172), (0.027, 0.519, 0.277))
+            box(edge, (s * 3.076, 1.839, z), (0.069, 1.234, 0.046))
+        for i in range(8):
+            z = -1.883 + i * 0.529
+            x = s * 3.03
+            band(wood, (x, 2.91, z), (s * 3.52, 3.448, z), 0.112, 0.112)
+        for i in range(5):
+            box(
+                jitter(stone),
+                (1.934, 4.75 + i * 0.364, -0.49 + s * 0.396),
+                (0.701, 0.042, 0.041),
+            )
     lantern(1.226, 2.715, 2.599)
     for y in [0.432, 1.225]:
         box(metal, (0, y, 2.208), (1.48, 0.088, 0.066))
@@ -343,6 +382,27 @@ def fence():
             (0.247, 0.108, 0.089),
             (0, 0, -0.216 * sin((j - 3) * 0.43)),
         )
+    for j in range(3):
+        # Rope turns on the sunflower gate and a hammered iron strap.
+        bar(
+            0xDBAC69,
+            (3.24, 0.656 + 0.039 * j, 0),
+            (3.24, 0.694 + 0.039 * j, 0),
+            0.158,
+            1,
+            10,
+        )
+    for h in [0.367, 0.94]:
+        box(metal, (3.089, h, 0.092), (0.341, 0.082, 0.073))
+        for side in S:
+            bar(
+                brass,
+                (3.089 + 0.113 * side, h, 0.116),
+                (3.089 + 0.113 * side, h, 0.149),
+                0.022,
+                1,
+                6,
+            )
     x = 2.471
     y = 0.784
     for j in range(14):
@@ -517,6 +577,35 @@ def trunk():
             )
 
 
+def hill_farm():
+    # Fixed beyond the walkable slope. Only silhouette, glass, beams and
+    # gables can be distinguished from the village, even at full zoom.
+    box(cream, (0, 1.52, 0), (6, 4, 4))
+    box(wood, (0, 3.425, 0), (6.15, 0.232, 4.143))
+    box(stone, (1.934, 4.692, -0.48), (0.671, 3.17, 0.764))
+    box(post, (1.934, 6.28, -0.48), (0.786, 0.185, 0.867))
+    box(blue, (0, 1.163, 2.048), (1.635, 2.38, 0.141))
+    box(wood, (0, 4.22, 2.021), (1.33, 1.62, 0.101))
+    box(0x426078, (0, 4.22, 2.078), (1.1, 1.41, 0.044))
+    for s in S:
+        grid(
+            1,
+            1,
+            lambda u, v: (
+                ((u - 0.5) * 6 * (1 - 0.999 * v), 3.5 + v * 2.39, s * 2),
+                cream,
+            ),
+            reverse=s < 0,
+        )
+        box(0xD46437, (1.772 * s, 4.798, 0), (4.56, 0.227, 5.23), (0, 0, -s * 0.663))
+        box(post, (1.772 * s, 4.58, 2.493), (4.641, 0.218, 0.173), (0, 0, -s * 0.663))
+        box(wood, (s * 2.898, 1.63, 2), (0.21, 3.55, 0.18))
+        box(post, (s * 1.205, 1.63, 2), (0.155, 3.55, 0.153))
+        box(wood, (s * 2.09, 1.74, 2.013), (1.277, 1.532, 0.146))
+        box(0x426078, (s * 2.09, 1.74, 2.088), (1.039, 1.299, 0.093))
+        box(blue, (s * 3, 1.742, 0), (0.11, 1.379, 1.72))
+
+
 def town():
     start("hamlet", (0, 0, -7))
     for name, x, y, z, fn in [
@@ -528,6 +617,7 @@ def town():
         ("Market", -2.22, 0, -9, lambda: stall(0xE78532)),
         ("Fruit", 2.22, 0, -9, lambda: stall(0x539788)),
         ("Oak", 0, 0, -15, trunk),
+        ("HillFarm", 8, 0, -15, hill_farm),
     ]:
         piece(name)
         fn()

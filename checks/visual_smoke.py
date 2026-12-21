@@ -13,24 +13,28 @@ url = os.getenv("URL", "http://localhost:3030")
 probe = """(()=>{
  const gl=WebGL2RenderingContext.prototype;
  const raf=window.requestAnimationFrame.bind(window);
- let draws=0,tris=0,game;
+ let draws=0,tris=0,batches=0,instances=0,game;
  window.stats=[]; window.steps=1;
- for(const key of ['drawElements','drawArrays']){
+ for(const key of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
   const original=gl[key]
+  const indexed=key.startsWith('drawElements')
+  const instanced=key.endsWith('Instanced')
   gl[key]=function(...args){
     draws++
-    if(args[0]===4)tris+=(args[key==='drawElements'?1:2]/3)
+    const copies=instanced?args[indexed?4:3]:1
+    if(instanced){batches++;instances+=copies}
+    if(args[0]===4)tris+=copies*args[indexed?1:2]/3
     return original.apply(this,args)
   }
  }
  window.requestAnimationFrame=fn=>raf(function wait(t){
    if(fn===game&&!steps)return raf(wait)
-   draws=tris=0;
+   draws=tris=batches=instances=0;
    fn(t)
    if(draws>5){
      game=fn;
      const c=document.querySelector('#viewport canvas')
-     stats.push([draws,tris,c.width,c.height])
+     stats.push([draws,tris,c.width,c.height,batches,instances])
      steps=Math.max(0,steps-1)
    }
  })
@@ -65,7 +69,8 @@ def check(browser, label, w, h, profile, touch, dpr):
             page.wait_for_timeout(95)
         stats = page.evaluate("stats.at(-1)")
         print(name, stats, flush=True)
-        assert stats[0] < 181 and stats[1] < 510000
+        assert stats[0] < 80 and stats[1] < 270000, stats
+        assert stats[4] > 0 and stats[5] > 100, stats
         page.screenshot(path=str(shots / (name + ".jpg")), quality=95, scale="css")
         if label == "desktop":
             page.screenshot(
@@ -77,6 +82,9 @@ def check(browser, label, w, h, profile, touch, dpr):
 
     activate("enter")
     page.wait_for_selector("#joy")
+    page.wait_for_function("stats.length>0 && steps===0")
+    print(label + "-first", page.evaluate("stats[0]"), flush=True)
+    page.evaluate("window.steps=2")
     capture(label)
     if label != "economy":
         activate("h:turn")

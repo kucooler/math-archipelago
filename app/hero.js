@@ -188,5 +188,5 @@ export function hero(parent, id, wear = []) {
     shadow.scale.setScalar(1 - jump * 0.37)
   }
   animate(0, 0, 0, '')
-  return { root, animate, detail, wear: wear.join() }
+  return { root, animate, detail, shadow, wear: wear.join() }
 }

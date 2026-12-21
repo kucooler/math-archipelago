@@ -105,7 +105,8 @@ export function kit() {
 export function discard(g) {
   g.traverse((o) => {
     if (!o.geometry?.userData.shared) o.geometry?.dispose()
-    o.material?.map?.dispose()
+    if (o.isInstancedMesh) o.dispose()
+    if (!o.material?.map?.userData.shared) o.material?.map?.dispose()
     o.material?.dispose()
   })
   g.removeFromParent()
