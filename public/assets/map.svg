@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 320" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="l" x2="0" y2="1"><stop stop-color="#87b56e"/><stop offset="1" stop-color="#d5d98b"/></linearGradient>
+  <pattern id="wheat" width="13" height="14" patternUnits="userSpaceOnUse"><path fill="#e7b856" d="M0 0h13v14H0z"/><path d="M6 13V5M3 3L6 8L9 3" stroke="#ffea9c" stroke-width="2" fill="none"/></pattern>
+  <g id="tree"><ellipse cy="6" rx="17" ry="9" fill="#477a50"/><circle cy="-4" r="14" fill="#69a657"/><circle cx="-4" cy="-8" r="9" fill="#91c05b"/></g>
+  <g id="grove"><use href="#tree" x="-18" y="-7"/><use href="#tree" x="14" y="-8"/><use href="#tree" x="28" y="13"/><use href="#tree" x="-6" y="12"/></g>
+  <g id="bridge"><rect x="-13" y="-26" width="26" height="52" rx="5" fill="#b47b46" stroke="#744e31" stroke-width="3"/><path d="M-11-14h22M-11-5h22M-11 5h22M-11 14h22" stroke="#f6ca83" stroke-width="5"/></g>
+ </defs>
+ <path fill="url(#l)" d="M0 0h520v320H0z"/>
+ <path fill="url(#wheat)" d="M11 51Q85 27 147 52L130 110L33 122Z"/>
+ <path d="M25 102L163 130 260 55 321 118 480 58M11 248L122 279 261 250 382 269M260 105V335M51 134H462M359 179L384 122" fill="none" stroke="#f3dfac" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M-10 183C130 153 220 238 360 193Q440 175 530 193" stroke="#8ee4de" stroke-width="42" fill="none"/>
+ <path d="M-10 183C130 153 220 238 360 193Q440 175 530 193" stroke="#59bbce" stroke-width="30" fill="none"/>
+ <use href="#bridge" x="46" y="180"/><use href="#bridge" x="260" y="206"/><use href="#bridge" x="478" y="186"/>
+ <use href="#grove" x="43"/><use href="#grove" x="175" y="31"/><use href="#grove" x="355" y="20"/><use href="#grove" x="465" y="40"/><use href="#grove" x="421" y="76"/><use href="#grove" x="64" y="266"/><use href="#grove" x="450" y="276"/><use href="#grove" x="42" y="303"/>
+ <use href="#grove" x="226" y="305"/><use href="#tree" x="479" y="132"/><use href="#tree" x="72" y="136"/><use href="#tree" x="122" y="310"/>
+</svg>
