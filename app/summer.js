@@ -1,15 +1,20 @@
+import { irradianceGLSL, brushGLSL } from './irradiance.js'
 import * as T from 'three'
 import { paintMap } from './models.js'
 import { height } from './places.js'
 
-// All surfaces sample one tileable RGB sheet. R carries fine grain, G the
+// A second RGB sheet modulates the painted texture atlas. R carries fine grain, G the
 // long fibres of sawn wood, and B the broad pattern for sunlight and water.
-export function timber() {
+export function timber(bark = false) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  if (bark) mat.defines = { OLD_OAK: 1 }
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.probes = { value: paintMap('probes') }
+    shader.uniforms.gouache = { value: paintMap('gouache') }
     shader.uniforms.pigments = { value: paintMap('grain') }
     shader.vertexShader =
-      'varying vec3 locationWS; varying vec3 localP;\n' +
+      irradianceGLSL +
+      'varying vec3 lighting; varying vec3 locationWS; varying vec3 localP;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -20,10 +25,13 @@ export function timber() {
     #endif
     locationWS=(modelMatrix*wp).xyz;
     localP=position;
+    vec3 dir=inverseTransformDirection(transformedNormal,viewMatrix);
+    lighting=probe(locationWS+dir*.244);
    `,
       )
     shader.fragmentShader =
-      'uniform sampler2D pigments; varying vec3 locationWS; varying vec3 localP;\n' +
+      brushGLSL +
+      'varying vec3 lighting; uniform sampler2D pigments; varying vec3 locationWS; varying vec3 localP;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -35,9 +43,19 @@ export function timber() {
     vec3 grain=texture2D(pigments,uv*.458).rgb;
     float fleck=texture2D(pigments,uv*2.63).r;
     float wood=step(col.b*2.,col.r)*(1.-step(.65,col.r));
+    vec2 guv=vec2((p.x+p.z)*.623,-p.y*.392);
+    #ifdef OLD_OAK
+    vec3 oak=tilePaint(guv*.492,vec2(1.));
+    col=mix(col,oak*vec3(.945,1.046,1.147),.558);
+    #else
+    vec3 oak=tilePaint(guv,vec2(0.,1.));
+    float knot=clamp(dot(oak,vec3(.632,1.811,1.06)),.227,1.87);
+    col*=mix(.968,.42+.816*knot,wood);
+    #endif
+    diffuseColor.rgb=col;
     float fibre=texture2D(pigments,vec2(p.y*.31,(p.x+p.z)*.413)).g;
     float grainValue=mix(.48,(grain.g*.38+fibre*.62)*.722,wood);
-    float brightness=.98+.348*(grain.r-.5)+.236*(fleck-.5)+1.384*(grainValue-.474);
+    float brightness=.98+.348*(grain.r-.5)+.236*(fleck-.5)+0.714*(grainValue-.474);
     float ao=smoothstep(-.126,.76,locationWS.y);
     brightness*=.682+.344*ao;
     diffuseColor.rgb*=max(.43,brightness);
@@ -65,6 +83,7 @@ export function timber() {
     float leafMask=max(1.-smoothstep(1.,5.95,length(dp-vec2(-4.92,8.686))),1.-smoothstep(1.4,6.86,length(dp-vec2(-.46,-12.42))));
     leafMask=max(leafMask,1.-smoothstep(3.4,6.2,length(dp-vec2(-3.5,15.31))));
     outgoingLight*=mix(vec3(1.161,1.077,.987),vec3(.428,.544,.745),dapples*leafMask);
+    outgoingLight*=clamp(.585+.529*lighting,.617,1.215);
     outgoingLight+=vec3(.012,.016,.027)*(.66+.34*grain.b);
     #include <opaque_fragment>
    `,
@@ -183,20 +202,30 @@ export function stream(root) {
   }
 }
 export function pasture(root) {
-  const mat = new T.MeshLambertMaterial({ map: paintMap('field') })
+  const mat = new T.MeshLambertMaterial({ map: paintMap('field') ?? null })
   mat.onBeforeCompile = (s) => {
+    s.uniforms.gouache = { value: paintMap('gouache') }
+    s.uniforms.baked = { value: paintMap('bounce') }
     s.uniforms.grain = { value: paintMap('grain') }
     s.fragmentShader =
-      'uniform sampler2D grain;\n' +
+      brushGLSL +
+      'uniform sampler2D grain,baked;\n' +
       s.fragmentShader.replace(
         '#include <map_fragment>',
         `
    #include <map_fragment>
    vec2 p=vMapUv*48.;
-   vec3 flecks=texture2D(grain,p*.918).rgb;
-   float grit=texture2D(grain,p*3.).r;
-   float rough=.943+.571*(flecks.r-.5)+.449*(grit-.5);
-   diffuseColor.rgb*=rough*vec3(1.047,1.039,1.019);
+   vec3 flecks=texture2D(grain,p*.61).rgb;
+   vec3 underpaint=diffuseColor.rgb;
+   vec2 warp=texture2D(grain,p*.085).rb-.5;
+   float path=smoothstep(.69,1.29,underpaint.r/max(underpaint.g,.021)+.37*(flecks.b-.5));
+   vec2 q=p+warp*.271;
+   vec3 stones=tilePaint(q*.288,vec2(0.))*vec3(.865,.973,1.24);
+   vec3 grass=tilePaint(mat2(.858,.513,-.513,.858)*q*.337,vec2(1.,0.))*vec3(.916,.933,1.13);
+   vec3 bakedLight=texture2D(baked,vMapUv).rgb*1.565;
+   vec3 bounce=clamp(bakedLight*vec3(.794,.824,.855)+.028,.114,1.37);
+   float shade=clamp(dot(underpaint,vec3(.44,.92,.12))*1.46,.49,1.17);
+   diffuseColor.rgb=mix(underpaint,mix(grass,stones,path)*shade,.817)*bounce*(.878+.211*flecks.r);
   `,
       )
   }
@@ -232,6 +261,7 @@ export function pasture(root) {
   g.setIndex(idx)
   g.computeVertexNormals()
   const ground = new T.Mesh(g, mat)
-  ground.receiveShadow = true
+  // Direct visibility is already in the terrain irradiance texture.
+  ground.receiveShadow = false
   root.add(ground)
 }

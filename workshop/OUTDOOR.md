@@ -1,5 +1,7 @@
 # 溪风村 · 夏日室外
 
+> 本文保留此前版本记录。当前角色、室外光照、性能数据和导出步骤见 [树荫下的夏日](SUNLIGHT.md)。
+
 | 美术设计稿 | 游戏高画质，隐藏操作栏 |
 | --- | --- |
 | ![村庄设计稿](../public/assets/hills.webp) | ![村口游戏实拍](review/outdoor/desktop-clean.jpg) |

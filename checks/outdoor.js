@@ -31,7 +31,8 @@ let begin = performance.now()
 const tick = village(map, house, (...a) => blocks.push(a))
 const buildMs = Math.round(performance.now() - begin)
 const foliage = map.children.find((m) => m.geometry?.isInstancedBufferGeometry).geometry
-const batches = map.children.filter((m) => m.isInstancedMesh)
+const crowns = map.getObjectByName('Crown')
+const batches = map.children.filter((m) => m.isInstancedMesh && m !== crowns)
 window.view = ({ key, low = false, t = 0.61, flow = 5, bake = false }) => {
   let [x, y, z, a, b, c] = views[key]
   cam.position.set(x, y, z)
@@ -47,12 +48,17 @@ window.view = ({ key, low = false, t = 0.61, flow = 5, bake = false }) => {
     buildMs,
     ...ren.info.memory,
     plants: foliage.instanceCount,
+    crowns: crowns.count,
     structures: batches.reduce((n, m) => n + m.count, 0),
   }
 }
 window.verify = () => {
   const versions = () =>
-    [foliage.getAttribute('anchor').data.version, ...batches.map((m) => m.instanceMatrix.version)].join()
+    [
+      foliage.getAttribute('anchor').data.version,
+      crowns.instanceMatrix.version,
+      ...batches.map((m) => m.instanceMatrix.version),
+    ].join()
   const assert = (v, label) => {
     if (!v) throw new Error(label)
   }
@@ -64,12 +70,15 @@ window.verify = () => {
   const low = window.view({ key: 'gate', low: true })
   const bake = window.view({ key: 'gate', bake: true })
   const back = window.view({ key: 'reverse' })
+  assert(gate.triangles - low.triangles >= 40 * gate.crowns, 'low tier must trim folded leaves')
   assert(low.plants < gate.plants, 'low tier must reduce vegetation submissions')
   assert(batches.length === 4 && bake.structures === 23, 'missing shadow casters')
   assert(
     back.structures < gate.structures && gate.structures < bake.structures,
     'per-instance frustum culling',
   )
+  assert(crowns.geometry.userData.bakeCount === 60 && bake.crowns === 251, 'canopy baking proxies')
+  assert(gate.crowns > back.crowns && gate.crowns < bake.crowns, 'per-cluster culling')
   const stable = window.view({ key: 'gate' })
   assert(stable.triangles === gate.triangles, 'non-repeatable draw count after rotating')
   const base = versions()
@@ -86,6 +95,7 @@ window.verify = () => {
   return {
     gate: gate.plants,
     low: low.plants,
+    crowns: [gate.crowns, back.crowns, bake.crowns],
     structures: [gate.structures, back.structures, bake.structures],
   }
 }

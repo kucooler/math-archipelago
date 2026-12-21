@@ -1,21 +1,29 @@
+// The site intentionally disallows runtime Wasm compilation via its CSP.
+import { MeshoptDecoder } from 'meshoptimizer/meshopt_decoder_reference.js'
+import { irradianceGLSL } from './irradiance.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const library = new Map(),
   textures = new Map()
 export const paintMap = (key) => textures.get(key)
+const maps = ['atlas', 'grain', 'field', 'bounce', 'probes', 'gouache']
 async function loadAssets() {
   const loader = new T.TextureLoader()
   const [model, ...images] = await Promise.all([
-    new GLTFLoader().loadAsync('/assets/summer.glb'),
-    ...['atlas', 'grain', 'field'].map((k) => loader.loadAsync('/assets/' + k + '.webp')),
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/assets/summer.glb'),
+    ...maps.map((k) => loader.loadAsync('/assets/' + k + '.webp')),
   ])
-  for (const [i, name] of ['atlas', 'grain', 'field'].entries()) {
+  for (const [i, name] of maps.entries()) {
     const tex = images[i]
-    if (name !== 'grain') tex.colorSpace = T.SRGBColorSpace
-    if (name === 'atlas') tex.flipY = false
+    if (['atlas', 'field', 'gouache'].includes(name)) tex.colorSpace = T.SRGBColorSpace
+    if (['atlas', 'probes', 'gouache'].includes(name)) tex.flipY = false
     if (name === 'grain') tex.wrapS = tex.wrapT = T.RepeatWrapping
-    if (name === 'field') tex.anisotropy = 4
+    if (name === 'gouache') tex.anisotropy = 4
+    if (name === 'probes') {
+      tex.generateMipmaps = false
+      tex.minFilter = T.LinearFilter
+    }
     tex.userData.shared = true
     textures.set(name, tex)
   }
@@ -27,13 +35,7 @@ export async function loadSummer() {
   pending ??= loadAssets()
   try {
     const { scene } = await pending
-    scene.traverse((node) => {
-      if (!node.isMesh) return
-      const geometry = node.geometry
-      geometry.userData.shared = true
-      library.set(node.name, geometry)
-      node.material.dispose()
-    })
+    registerGeometry(scene)
   } finally {
     pending = null
   }
@@ -56,18 +58,55 @@ export function painted(part, dye = false) {
     side: T.DoubleSide,
     vertexColors: true,
     uniforms: {
+      probes: { value: paintMap('probes') },
+      outside: { value: 0 },
+      lid: { value: 0 },
       gust: { value: new T.Vector2() },
+      ...(part === 'Cape' ? { elbows: { value: new T.Vector2() } } : {}),
       drape: { value: new T.Vector2() },
       ink: { value: isFace ? 0 : isHair ? 1 : 2 },
       dye: { value: dye ? 1 : 0 },
     },
-    vertexShader: `varying vec3 pigment;
+    vertexShader: `${irradianceGLSL}
+    varying vec3 ambient;
+    uniform float outside;
+    varying vec3 pigment;
     varying vec3 n;
     varying vec3 eye;
     uniform vec2 drape;
+    uniform vec2 elbows;
     uniform vec2 gust;
+    uniform float lid;
+    varying vec3 local;
     void main(){
      vec3 p=position;
+     local=p;
+     ${
+       part === 'Eyes'
+         ? `
+       float target=-.046+.006*sin(34.*(abs(p.x)-.044));
+       p.z+=.007*lid;
+       p.y=mix(p.y,target,lid);
+     `
+         : part === 'Laugh'
+           ? `
+       p.z+=.003*(1.-lid);
+       p.y=mix(-.117-.008*cos(p.x*34.),p.y,lid);
+     `
+           : part === 'Locks'
+             ? `
+       float tip=smoothstep(.1,.276,length(p.xz))*(1.-smoothstep(-.072,.188,p.y));
+       p.x+=gust.y*tip*sin(gust.x+14.*p.z);
+       p.y+=gust.y*tip*cos(gust.x+p.x*18.)*.7;
+     `
+             : part === 'Braid'
+               ? `
+       float tip=smoothstep(.16,.788,-p.y);
+       p.x+=tip*gust.y*sin(gust.x+p.y*6.);
+       p.z+=tip*gust.y*cos(gust.x*.822+p.y*4.);
+     `
+               : ''
+     }
      ${
        part === 'Skirt'
          ? `float hem=clamp((1.04-p.y)*1.86,0.,1.);
@@ -99,18 +138,27 @@ export function painted(part, dye = false) {
          ? `
        float shoulders=smoothstep(.196,.328,abs(p.x))*(1.-smoothstep(1.405,1.49,p.y));
        p.x+=sign(p.x)*(.026+drape.x*.104)*shoulders;
-       p.z-=smoothstep(.01,.146,p.z)*shoulders*drape.y*.128;`
+       p.z-=smoothstep(.01,.146,p.z)*shoulders*drape.y*.128;
+       float sleeve=p.x<0.?elbows.x:elbows.y;
+       float fold=smoothstep(.052,.243,1.422-p.y)*smoothstep(.743,1.046,p.y);
+       float panel=smoothstep(.073,.273,abs(p.x))*(1.-smoothstep(-.123,.119,p.z));
+       p.z-=sleeve*fold*panel*.114;
+       p.x+=sign(p.x)*sleeve*fold*panel*.041;`
          : ''
      }
      vec4 mv=modelViewMatrix*vec4(p,1.);
+     vec3 world=(modelMatrix*vec4(p,1.)).xyz;
+     ambient=outside>.5 ? clamp(.456+.587*probe(world),.536,1.196):vec3(1.);
      n=normalMatrix*normal;
      eye=-mv.xyz;
      pigment=color.rgb;
      gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader: `
+   varying vec3 ambient;
    uniform int ink;
    uniform int dye;
+   varying vec3 local;
    varying vec3 pigment;
    varying vec3 n;
    varying vec3 eye;
@@ -119,19 +167,31 @@ export function painted(part, dye = false) {
     vec3 v=normalize(eye);
     float edge=1.-max(0.,dot(v,N));
     float l=dot(N,normalize(vec3(-.46,.73,.44)));
-    float key=smoothstep(-.17,.07,l);
+    float key=smoothstep(-.124,.21,l);
     vec3 c=pigment;
     if(dye==1&&c.b>c.r*1.35)c=c.b*vec3(2.3,.342,.14);
     vec3 light=mix(vec3(.54,.48,.54),vec3(1.07,1.,.952),key);
-    if(ink==0)light=mix(vec3(.96,.83,.79),vec3(1.04,1.,1.),smoothstep(-.61,.26,l));
+    if(ink==0){
+       light=mix(vec3(.927,.748,.726),vec3(1.049,1.015,1.),smoothstep(-.623,.45,l));
+       c+=vec3(.073,.036,.019)*smoothstep(.55,1.,edge)*smoothstep(.13,.61,c.r);
+    }
     else{
       light*=.89+.24*max(l,0.);
       float rim=smoothstep(.65,1.,edge)*max(0.,l+.21);
-      c+=vec3(.538,.355,.139)*rim*(ink==1?1.64:.68);
-      if(ink==1)c+=vec3(.159,.069,.026)*smoothstep(.894,.954,dot(N,normalize(vec3(-.42,.46,.8))));
+      c+=vec3(.57,.335,.137)*rim*(ink==1?1.02:.478);
+      if(ink==2){
+        float thread=sin(local.x*481.+local.z*208.)*sin(local.y*410.);
+        c*=1.+.029*thread;
+        c+=vec3(.042,.037,.028)*smoothstep(.64,.922,l)*(.5+.5*edge);
+      }
+      if(ink==1){
+        float band=abs(dot(N,normalize(vec3(-.39,.443,.789)))-.876);
+        c+=vec3(.154,.061,.017)*(1.-smoothstep(.007,.084,band))*max(l,0.);
+        c*=.921+.086*smoothstep(-.123,.23,local.y);
+      }
       c*=1.-.62*smoothstep(.58,.97,edge);
     }
-    gl_FragColor=vec4(c*light,1.);
+    gl_FragColor=vec4(c*light*ambient,1.);
     #include <colorspace_fragment>
    }`,
   })
@@ -140,34 +200,45 @@ export function contact(parent, radius = 0.37, strength = 0.45) {
   const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { strength: { value: strength }, outdoors: { value: false } },
+    uniforms: {
+      soles: { value: [new T.Vector3(), new T.Vector3()] },
+      strength: { value: strength },
+      outdoors: { value: false },
+    },
     vertexShader: `
- varying vec2 loc;
+ varying vec2 loc, footprint;
  uniform bool outdoors;
  float ground(float z){
     if(z>2.&&z<6.)return .34*sin((z-2.)*.7854);
     return min(2.9,pow(max(-z-12.,0.),1.5)*.08);
  }
  void main(){
-   loc=uv*2.-1.;
+   loc=uv*2.-1.;footprint=vec2(0.);
    vec4 p=modelMatrix*vec4(position,1.);
    if(outdoors){
      // Extend the footprint along the light axis and conform to the bridge.
-     loc=loc*vec2(1.16,2.58)+vec2(0.,1.54);
+     loc=loc*vec2(1.77,2.99)+vec2(0.,1.18);
      vec2 direction=normalize(vec2(-9.,-7.));
      vec2 side=vec2(-direction.y,direction.x);
-     p.xz=modelMatrix[3].xz+(direction*loc.y+side*loc.x)*length(modelMatrix[0].xyz)*.45;
+     vec2 offset=(direction*loc.y+side*loc.x);
+     footprint=vec2(dot(offset,normalize(modelMatrix[0].xz)),dot(offset,normalize(modelMatrix[2].xz)))*.405;
+     p.xz=modelMatrix[3].xz+offset*length(modelMatrix[0].xyz)*.45;
      p.y+=ground(p.z)-ground(modelMatrix[3].z);
    }
    gl_Position=projectionMatrix*viewMatrix*p;
  }`,
-    fragmentShader: `varying vec2 loc;uniform float strength;uniform bool outdoors;
+    fragmentShader: `varying vec2 loc, footprint;uniform float strength;uniform bool outdoors;
+ float sole(vec3 foot){
+   return foot.z*(1.-smoothstep(.2,1.,length((footprint-foot.xy)*vec2(5.49,3.98))));
+ }
+ uniform vec3 soles[2];
  void main(){
    float a=strength*(1.-smoothstep(.08,1.,length(loc)));
    if(outdoors){
      float body=length((loc-vec2(0.,1.52))*vec2(1.33,.705));
      float head=length((loc-vec2(0.,3.03))*vec2(1.17,1.14));
-     a=max(a,.327*(1.-smoothstep(.7,1.16,min(body,head))));
+     a=max(a,.61*max(sole(soles[0]),sole(soles[1])));
+     a=max(a,.395*(1.-smoothstep(.7,1.16,min(body,head))));
    }
    gl_FragColor=vec4(.104,.102,.18,a);
  }`,
@@ -177,4 +248,15 @@ export function contact(parent, radius = 0.37, strength = 0.45) {
   m.position.y = 0.033
   parent.add(m)
   return m
+}
+
+// The offline light baker assembles the same transforms without a browser.
+export function registerGeometry(scene) {
+  scene.traverse((node) => {
+    if (!node.isMesh) return
+    const geometry = node.geometry
+    geometry.userData.shared = true
+    library.set(node.name, geometry)
+    node.material.dispose()
+  })
 }

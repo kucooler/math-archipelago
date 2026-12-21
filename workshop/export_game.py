@@ -17,17 +17,29 @@ required = {
 absent = required - set(bpy.context.scene.objects.keys())
 if absent:
     raise ValueError("Missing Creekwind objects: " + ", ".join(sorted(absent)))
-# Decimate only the distant portrait parts, on export copies. The editable
+# Decimate distant body parts, on export copies. The editable
 # scene has no duplicate figures. All pivots and silhouette anchors are shared.
 for o in list(bpy.context.scene.objects):
-    if not o.name.endswith(("_Skin", "_Locks")):
+    part = o.name.split("_", 1)[-1]
+    if not o.name.startswith(("iz_", "mq_")) or part in {
+        "Eyes",
+        "Laugh",
+        "Grin",
+        "Blink",
+    }:
         continue
     dup = o.copy()
     dup.name = o.name + "Far"
     dup.data = o.data.copy()
     bpy.context.scene.collection.objects.link(dup)
     mod = dup.modifiers.new(name="Walking distance", type="DECIMATE")
-    mod.ratio = 0.316 if o.name.endswith("_Locks") else 0.34
+    mod.ratio = {
+        "Locks": 0.167,
+        "Skin": 0.198,
+        "Cape": 0.39,
+        "Skirt": 0.365,
+        "Braid": 0.371,
+    }.get(part, 0.529)
     bpy.context.view_layer.objects.active = dup
     bpy.ops.object.modifier_apply(modifier=mod.name)
 bpy.ops.export_scene.gltf(
@@ -45,5 +57,5 @@ print(
     len(bpy.context.scene.objects),
     "meshes",
     sum(len(o.data.loop_triangles) for o in bpy.context.scene.objects),
-    "triangles",
+    "triangles across all levels and expressions",
 )

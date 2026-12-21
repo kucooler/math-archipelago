@@ -430,8 +430,8 @@ function atlas() {
   }
 }
 function field() {
-  begin(2048)
-  g.scale(2048 / 48, 2048 / 48)
+  begin(1024)
+  g.scale(1024 / 48, 1024 / 48)
   g.translate(24, 24)
   g.fillStyle = '#97bd42'
   g.fillRect(-24, -24, 48, 48)

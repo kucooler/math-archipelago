@@ -7,23 +7,24 @@ export function villageBatches(root, mat) {
   const groups = new Map(),
     frustum = new T.Frustum(),
     tmp = new T.Object3D()
-  function place(name, x, y, z, s = 1, yaw = 0) {
-    const geometry = shape('hamlet_' + name)
+  function place(name, x, y, z, s = 1, yaw = 0, prototype) {
+    const geometry = prototype?.geometry ?? shape('hamlet_' + name)
     if (!geometry.boundingSphere) geometry.computeBoundingSphere()
     tmp.position.set(x, y, z)
     tmp.rotation.y = yaw
-    tmp.scale.setScalar(s)
+    tmp.scale.set(s, prototype ? s * 0.724 : s, s)
     tmp.updateMatrix()
     const matrix = tmp.matrix.clone()
-    if (!groups.has(name)) groups.set(name, { geometry, items: [] })
+    if (!groups.has(name))
+      groups.set(name, { geometry, material: prototype?.material ?? mat, items: [] })
     const items = groups.get(name).items
     items.push({ matrix, bounds: geometry.boundingSphere.clone().applyMatrix4(matrix) })
   }
   function finish() {
     for (const [name, b] of groups) {
-      b.mesh = new T.InstancedMesh(b.geometry, mat, b.items.length)
+      b.mesh = new T.InstancedMesh(b.geometry, b.material, b.items.length)
       b.mesh.name = name
-      b.mesh.castShadow = true
+      b.mesh.castShadow = name !== 'Crown'
       b.mesh.receiveShadow = true
       b.mesh.frustumCulled = false
       b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -130,8 +131,9 @@ export function meadow(root) {
     geom.setAttribute('size', new T.InterleavedBufferAttribute(attr, 4, 4))
     geom.setAttribute('tint', new T.InterleavedBufferAttribute(attr, 3, 8))
     const material = new T.ShaderMaterial({
-      uniforms: { atlas: { value: paintMap('atlas') }, time },
+      uniforms: { baked: { value: paintMap('bounce') }, atlas: { value: paintMap('atlas') }, time },
       vertexShader: `
+       uniform sampler2D baked;
        attribute vec4 anchor;
        attribute vec4 size;
        attribute vec3 tint;
@@ -168,6 +170,10 @@ export function meadow(root) {
          if(k==0.)pigment*=vec3(1.21,1.167,.963);
          if(k==2.)pigment*=mix(vec3(.425,.298,.269),vec3(.99,.821,.62),rise)*(.92+.21*fold);
          if(k==7.)pigment*=vec3(.97,.842,.826);
+         if(k>=2.&&k<=7.||k>=10.&&k<=12.){
+           vec2 groundUV=.5+center.xz*vec2(1.,-1.)/48.;
+           pigment*=clamp(.333+.891*texture2D(baked,groundUV).rgb,.48,1.09);
+         }
          if(k==3.)pigment*=vec3(.941,.964,.857);
          // Leaves in the boom of the follow camera must not fill the frame.
          if(k==0.||k==1.||k==15.){

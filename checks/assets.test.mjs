@@ -1,18 +1,20 @@
+import { MeshoptDecoder } from 'meshoptimizer/meshopt_decoder_reference.js'
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Box3 } from 'three'
+import { Box3, Group, Vector3 } from 'three'
+import { hero } from '../app/hero.js'
+import { registerGeometry, disposeSummer } from '../app/models.js'
 import { height } from '../app/places.js'
 
 const data = readFileSync('public/assets/summer.glb')
-const { scene } = await new GLTFLoader().parseAsync(
-  data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
-  '',
-)
+const { scene } = await new GLTFLoader()
+  .setMeshoptDecoder(MeshoptDecoder)
+  .parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), '')
 test('夏日模型可独立载入，每个部件都保留了顶点色和有限坐标', () => {
-  assert.ok(gzipSync(data).length < 2.5 * 1024 * 1024)
+  assert.ok(gzipSync(data).length < 1.5 * 1024 * 1024)
   let tris = 0
   scene.traverse((o) => {
     if (!o.isMesh) return
@@ -22,7 +24,22 @@ test('夏日模型可独立载入，每个部件都保留了顶点色和有限�
     for (const v of Object.values(g.attributes)) assert.ok(v.array.every(Number.isFinite), o.name)
     tris += g.index.count / 3
   })
-  assert.ok(tris < 165000)
+  // Both resolutions and alternate expressions coexist in the download.
+  assert.ok(tris < 300000)
+})
+test('双主角按距离选用独立几何，远处模型至少减少三分之二的三角形', () => {
+  for (const k of ['iz_', 'mq_']) {
+    let near = 0,
+      far = 0
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.name.startsWith(k) || o.name.endsWith('Far')) return
+      const reduced = scene.getObjectByName(o.name + 'Far')
+      if (!/Eyes|Grin|Laugh|Blink/.test(o.name)) assert.ok(reduced, o.name)
+      near += o.geometry.index.count / 3
+      far += (reduced ?? o).geometry.index.count / 3
+    })
+    assert.ok(near > 90000 && near < 110000 && far < 33000 && far * 3 < near, k + [near, far])
+  }
 })
 test('伊泽、麦琪及村庄需要的网格均存在，动作可单独驱动', () => {
   let ids = ['Home', 'Cottage', 'HillFarm', 'Wheel', 'Bridge', 'Market', 'Fruit', 'Gate', 'Oak'].map(
@@ -70,12 +87,53 @@ test('远坡农舍保留屋脊和烟囱轮廓，面数低于近处农舍四分�
   for (const g of [farm, house]) g.computeBoundingBox()
   assert.ok(Math.abs(farm.boundingBox.max.y - house.boundingBox.max.y) < 0.3)
 })
-test('户外三张 WebP 贴图的传输预算不超过 2 MiB', () => {
+test('户外六张 WebP 贴图的传输预算不超过 2 MiB', () => {
   let sum = 0
-  for (const name of ['atlas', 'field', 'grain']) {
+  for (const name of ['atlas', 'field', 'grain', 'gouache', 'probes', 'bounce']) {
     const data = readFileSync('public/assets/' + name + '.webp')
     assert.equal(data.toString('ascii', 8, 12), 'WEBP')
     sum += data.length
   }
   assert.ok(sum <= 2 * 1024 * 1024)
+})
+
+test('真实装配后的身高、远近切换及鞋底离地精度', (t) => {
+  registerGeometry(scene)
+  t.after(disposeSummer)
+  const pos = new Vector3()
+  for (const [id, expected] of [
+    ['iz', 1.54],
+    ['mq', 1.7],
+  ]) {
+    const a = hero(new Group(), id)
+    const y = new Box3().setFromObject(a.root, true).max.y
+    assert.ok(Math.abs(y - expected) < 0.03, id + ' ' + y)
+    const hair = a.root.getObjectByName(id + '_Locks')
+    const dense = hair.geometry
+    a.detail(7.9, true)
+    assert.notEqual(hair.geometry, dense)
+    a.detail(2.21, true)
+    assert.equal(hair.geometry, dense)
+    const boots = ['L', 'R'].map((side) => a.root.getObjectByName(id + '_Boot' + side))
+    // Sample the actual exported vertices including sole and toe, after all
+    // parent twists, scale, walk→run transition and procedural IK.
+    for (const speed of [1.86, 4.24]) {
+      let highest = -Infinity
+      for (let frame = 0; frame < 105; frame++) {
+        a.animate(frame / 60, 1 / 60, speed, '')
+        a.root.updateMatrixWorld(true)
+        let bottom = Infinity
+        for (const boot of boots) {
+          const vertices = boot.geometry.attributes.position
+          for (let i = 0; i < vertices.count; i++) {
+            pos.fromBufferAttribute(vertices, i).applyMatrix4(boot.matrixWorld)
+            bottom = Math.min(bottom, pos.y)
+          }
+        }
+        assert.ok(bottom > -0.008, id + ' ' + speed + ' ' + bottom)
+        highest = Math.max(highest, bottom)
+      }
+      assert.ok(speed < 2 ? highest < 0.008 : highest > 0.07, id + ' ' + highest)
+    }
+  }
 })

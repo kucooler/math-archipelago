@@ -1,6 +1,6 @@
 # 溪风村 · 夏日模型复查
 
-> 本文记录上一版 00fbbd3 的模型与测试数据。本次室外截图、合批方式和新预算见 [夏日室外](OUTDOOR.md)。
+> 本文保留此前版本记录。当前角色、室外光照、性能数据和导出步骤见 [树荫下的夏日](SUNLIGHT.md)。
 
 ## 角色
 
@@ -36,6 +36,7 @@
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender -b workshop/Creekwind.blend --python-exit-code 1 --python workshop/export_game.py
+node workshop/pack.mjs
 npm run build
 npm test
 ```

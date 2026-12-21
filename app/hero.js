@@ -1,3 +1,5 @@
+import { footfall, hipCurve, maxHip, solveLeg, smooth, strideLength, tau, mix } from './gait.js'
+import { height } from './places.js'
 import * as T from 'three'
 import { kit, group } from './mesh.js'
 import { shape, painted, contact } from './models.js'
@@ -8,36 +10,48 @@ export function hero(parent, id, wear = []) {
     adult = id === 'ma' || id === 'pa'
   const key = girl ? 'mq_' : 'iz_',
     root = group(parent)
-  root.scale.setScalar(adult ? 1.27 : girl ? 1.147 : 1)
+  const stature = adult ? (girl ? 0.958 : 1.018) : girl ? 0.835 : 0.726
+  root.scale.setScalar(stature)
+  const levels = []
   function piece(name, node, x = 0, y = 0, z = 0) {
     const m = new T.Mesh(shape(key + name), painted(name, wear.includes('coat')))
     m.castShadow = !['Skin', 'Blink', 'Eyes', 'Laugh', 'Grin'].includes(name)
     m.position.set(-x, -y, -z)
+    m.name = key + name
     node.add(m)
+    if (!['Grin', 'Laugh', 'Blink', 'Eyes'].includes(name))
+      levels.push({
+        mesh: m,
+        dense: m.geometry,
+        light: shape(key + name + 'Far'),
+        head: name === 'Skin' || name === 'Locks',
+      })
     return m
   }
   const hips = group(root, 0, 0.89),
     chest = group(hips)
   piece('Jacket', chest, 0, 0.89)
   const head = group(chest, 0, 0.854, 0)
-  head.scale.setScalar(adult ? 0.81 : girl ? 0.983 : 1.04)
-  const skin = piece('Skin', head)
+  head.scale.setScalar(adult ? 0.81 : girl ? 0.94 : 1.008)
+  piece('Skin', head)
   const eyes = piece('Eyes', head),
     blink = piece('Blink', head),
     grin = piece('Grin', head),
     laugh = piece('Laugh', head)
   const hair = piece('Locks', head)
-  let far = false
+  let tier = 0
   function detail(distance, reduced) {
-    const cut = reduced ? 4.3 : 8.9
-    const next = distance > (far ? cut - 0.6 : cut + 0.45)
-    if (next === far) return
-    far = next
-    hair.geometry = shape(key + (far ? 'LocksFar' : 'Locks'))
-    skin.geometry = shape(key + (far ? 'SkinFar' : 'Skin'))
+    const d = distance / stature
+    const near = reduced ? 3.62 : 5.6
+    const next =
+      d < near + (tier === 0 ? 0.3 : -0.28) ? 0 : !reduced && d < (tier <= 1 ? 12.1 : 11.5) ? 1 : 2
+    if (tier === next) return
+    tier = next
+    for (const part of levels)
+      part.mesh.geometry = tier === 2 || (tier === 1 && part.head) ? part.light : part.dense
   }
   const braid = group(head, 0, -0.112, -0.225)
-  if (girl) piece('Braid', braid, 0, -0.112, -0.225)
+  const plait = girl && piece('Braid', braid, 0, -0.112, -0.225)
   const bag = group(chest, 0, 0.29, -0.16)
   piece('Satchel', bag, 0, 1.18, -0.16)
   const cloth = group(girl ? hips : chest, 0, girl ? 0.152 : 0.582, 0)
@@ -52,9 +66,13 @@ export function hero(parent, id, wear = []) {
     piece('Thigh' + side, leg, s * 0.109, 0.89)
     piece('Knee' + side, knee, s * 0.109, 0.465)
     piece('Boot' + side, boot, s * 0.109, 0.165)
-    piece('Arm' + side, arm, s * 0.243, 1.373)
+    // The boy's fitted sleeves sit under a cape. Scale around the arm's
+    // axis while preserving the elbow anchor, hand and forearm proportions.
+    const sleeveWidth = girl ? 1 : 0.806
+    const sleeve = piece('Arm' + side, arm, s * 0.243 * sleeveWidth, 1.373)
+    sleeve.scale.set(sleeveWidth, 1, sleeveWidth)
     piece('Fore' + side, elbow, s * 0.243, 1.09)
-    return { leg, knee, boot, arm, elbow, s }
+    return { leg, knee, boot, arm, elbow, s, ankle: {}, pose: {} }
   })
   const shadow = contact(root, 0.45, 0.39)
   const { cyl, ball, leaf, line, finish } = kit()
@@ -103,89 +121,121 @@ export function hero(parent, id, wear = []) {
       line(0x75492c, x * 0.16, 0.005, z * 0.16, x * 0.129, 0.325, z * 0.129, 0.028, 1.33)
     }
   finish(stool)
-  let stride = 0,
+  let cycle = girl ? 0.16 : 0,
     move = 0,
     run = 0,
     sit = 0,
     hi = 0,
     yay = 0,
-    heart = 0
+    heart = 0,
+    flight = 0,
+    lag = 0
   function animate(t, dt, speed, action, jump = 0) {
     const phase = t + (girl ? 1.31 : 0)
-    run = ease(run, speed > 3.6 ? 1 : 0, 8, dt)
-    move = ease(move, Math.min(1, speed / 2.6), 11, dt)
+    const locomotion = action === 'sit' ? 0 : Math.min(speed, 4.58)
+    run = ease(run, smooth(2.18, 3.9, locomotion), 10, dt)
+    move = ease(move, smooth(0.01, 1.44, locomotion), 13, dt)
+    lag = ease(lag, move, 6, dt)
     sit = ease(sit, action === 'sit' ? 1 : 0, 11, dt)
     hi = ease(hi, action === 'hi' ? 1 : 0, 13, dt)
     yay = ease(yay, action === 'yay' ? 1 : 0, 13, dt)
     heart = ease(heart, action === 'heart' ? 1 : 0, 13, dt)
-    stride += dt * (8.9 + run * 3.4) * move
-    const step = sin(stride) * move,
-      breath = sin(phase * 2.25),
-      sway = sin(stride - 0.59) * move
-    const spring = 0.5 - 0.5 * cos(stride * 2)
-    hips.position.y =
-      0.89 -
-      0.411 * sit +
-      move * ((0.061 + run * 0.047) * spring - 0.033) +
-      jump +
-      yay * 0.106 * abs(sin(t * 7))
+    flight = ease(flight, smooth(0, 0.39, jump), 21, dt)
+    cycle = (cycle + (dt * locomotion) / (stature * strideLength(run))) % 1
+    const stride = cycle * tau,
+      step = cos(stride - 0.397) * move,
+      sway = sin(stride - 0.136) * move
+    const breath = sin(phase * 2.18),
+      spring = 0.5 - 0.5 * cos(2 * stride - run * 1.63)
+    let pelvis = mix(0.883, hipCurve(cycle, run), move)
+    for (const { s, ankle } of limbs) {
+      footfall((cycle + (s < 0 ? 0.5 : 0)) % 1, run, ankle)
+      ankle.z *= move
+      ankle.pitch *= move
+      ankle.y = mix(0.16, ankle.y, move)
+      if (shadow.material.uniforms.outdoors.value) {
+        // Two planted contact lobes share the projected body shadow's single draw.
+        shadow.material.uniforms.soles.value[s < 0 ? 0 : 1].set(
+          s * 0.109,
+          ankle.z + 0.046,
+          (1 - smooth(0.169, 0.291, ankle.y)) * (1 - flight) * (1 - sit),
+        )
+        const a = root.rotation.y
+        const z = root.position.z + (ankle.z * cos(a) - s * 0.109 * sin(a)) * stature
+        ankle.y += (height(root.position.x, z) - root.position.y) / stature
+      }
+      pelvis = Math.min(pelvis, maxHip(ankle))
+    }
+    hips.position.y = mix(pelvis, 0.479, sit) + jump / stature + yay * 0.115 * Math.abs(sin(t * 6.6))
     hips.position.x = 0.022 * sway
-    hips.rotation.y = step * 0.104
+    hips.rotation.set(0, -step * 0.079, 0.033 * step)
     chest.rotation.set(
-      (0.068 + 0.136 * run) * move - 0.07 * sit + 0.012 * breath,
-      -0.204 * step,
-      0.025 * sway,
+      0.013 * breath + move * (0.059 + 0.168 * run) - 0.07 * sit + 0.094 * flight,
+      0.192 * step - 0.032 * sin(phase * 1.53),
+      -0.057 * step + 0.018 * breath,
     )
-    chest.scale.y = 1 + 0.009 * breath
+    chest.scale.y = 1 + 0.008 * breath
     head.rotation.set(
-      0.027 * sin(phase * 2.4) - move * (0.062 + 0.101 * run),
-      0.116 * sin(phase * 1.46) + step * 0.09,
-      hi * 0.155 + 0.041 * sin(phase * 1.63),
+      0.024 * sin(phase * 2.4) - move * (0.051 + 0.132 * run) + 0.014 * sin(2 * stride - 0.85) * move,
+      0.09 * sin(phase * 1.24) - 0.111 * step,
+      0.142 * hi + 0.029 * sin(phase * 1.71) - 0.016 * sway,
     )
-    eyes.visible = abs(sin(phase * 0.89 + 1.06)) > 0.057 && yay < 0.7
+    const lid = Math.max(
+      1 - smooth(0.025, 0.114, abs(sin(phase * 0.89 + 1.06))),
+      smooth(0.38, 0.78, yay),
+    )
+    eyes.material.uniforms.lid.value = lid
+    eyes.visible = lid < 0.862
     blink.visible = !eyes.visible
     stool.visible = sit > 0.011
     stool.scale.y = Math.min(1, 1.35 * sit)
-    grin.visible = hi + yay + heart < 0.26 && (girl || sin(t * 1.76) < 0.38)
+    const smile = Math.max(hi, yay, heart, girl ? 0 : smooth(0.05, 0.62, sin(phase * 1.64)))
+    grin.visible = smile < 0.125
     laugh.visible = !grin.visible
-    hair.rotation.x = 0.015 * breath + 0.041 * move * sin(stride * 2 - 0.8)
-    braid.rotation.x = 0.078 + move * (0.26 + 0.38 * run) + 0.097 * move * sin(stride * 2 - 0.77)
-    braid.rotation.z = 0.252 * sway + 0.047 * sin(phase * 2.2)
-    bag.position.y = 0.29 + move * (0.018 + 0.023 * run) * sin(stride * 2 - 0.95)
-    bag.rotation.z = 0.061 * sway
-    bag.rotation.x = girl ? 0.062 * step : 0.28 * move
-    if (!girl) bag.position.z = -0.16 - 0.091 * move
-    cloth.rotation.x = girl ? 0.026 * step : 0.38 * move + 0.068 * move * sin(2 * stride - 1.1)
-    cloth.rotation.z = 0.065 * sway + 0.02 * breath
-    cloth.rotation.y = -(girl ? 0.052 : 0.117) * sway
-    cloth.scale.z = 1 + (girl ? 0 : move * 0.15)
-    dress.material.uniforms.gust.value.set(phase * 2.38 + stride, 0.008 + 0.027 * move + 0.018 * run)
+    laugh.material.uniforms.lid.value = smile
+    hair.material.uniforms.gust.value.set(2.2 * phase + stride, 0.0022 + run * 0.011 + move * 0.005)
+    if (plait) plait.material.uniforms.gust.value.set(phase * 1.9 + stride, 0.011 + lag * 0.041)
+    hair.rotation.x = 0.006 * breath + 0.015 * lag * sin(stride * 2 - 0.87)
+    braid.rotation.x = 0.049 + lag * (0.196 + 0.31 * run) + 0.113 * lag * sin(2 * stride - 1.057)
+    braid.rotation.z = 0.206 * lag * sin(stride - 0.815) + 0.038 * sin(phase * 1.87)
+    bag.position.y = 0.29 + move * (0.012 + 0.018 * run) * sin(stride * 2 - 1.22)
+    bag.rotation.z = 0.054 * sway
+    bag.rotation.x = girl ? 0.051 * step : 0.17 * lag
+    if (!girl) bag.position.z = -0.16 - 0.068 * lag
+    cloth.rotation.x = girl ? 0.034 * step : 0.228 * lag + 0.044 * lag * sin(2 * stride - 1.1)
+    cloth.rotation.z = 0.041 * sway + 0.013 * breath
+    cloth.rotation.y = -(girl ? 0.052 : 0.134) * sway
+    cloth.scale.z = 1 + (girl ? 0 : lag * 0.125)
+    dress.material.uniforms.gust.value.set(phase * 2.38 + stride, 0.007 + 0.018 * lag + 0.012 * run)
     dress.material.uniforms.drape.value.set(
-      abs(step) * (0.109 + run * 0.152) + move * 0.033 + (jump ? 0.127 : 0),
+      move * (0.137 + 0.123 * run) + abs(step) * 0.039 + 0.113 * flight,
       sit,
     )
-    for (const { leg, knee, boot, arm, elbow, s } of limbs) {
-      const flex = Math.max(0, s * cos(stride - 0.39))
-      leg.rotation.x =
-        step * s * (0.59 + run * 0.23) -
-        move * (0.115 + 0.15 * run) -
-        sit * 1.52 -
-        (jump ? 0.48 + 0.29 * s : 0)
-      knee.rotation.x = sit * 1.44 + (0.68 + 0.58 * run) * move * flex * flex + (jump ? 0.58 : 0)
-      boot.rotation.x = sit * 0.628 - knee.rotation.x * 0.39 - 0.24 * step * s
-      arm.rotation.x = -step * s * (0.47 + run * 0.24) - 0.936 * heart - 0.497 * sit
-      elbow.rotation.x = -0.212 - (0.31 + 0.72 * run) * move - 0.963 * heart
+    for (const { leg, knee, boot, arm, elbow, s, ankle, pose } of limbs) {
+      solveLeg(ankle, pelvis, pose)
+      leg.rotation.x = mix(mix(pose.thigh, -0.586 - 0.398 * s, flight), -1.52, sit)
+      knee.rotation.x = mix(mix(pose.shin, 0.958 - 0.256 * s, flight), 1.44, sit)
+      boot.rotation.x = mix(mix(pose.foot, 0.069, flight), 0.628, sit)
+      const swing = cos(stride - 0.458) * s * move
+      arm.rotation.x = (0.392 + 0.313 * run) * swing + 0.236 * run - 0.936 * heart - 0.497 * sit
+      // Push only the back panel above the elbow, on its return stroke.
+      if (!girl) {
+        dress.material.uniforms.elbows.value.setComponent(s < 0 ? 0 : 1, smooth(0.02, 0.84, arm.rotation.x))
+      }
+      elbow.rotation.x = -0.158 - (0.36 + 0.796 * run) * move + 0.165 * swing - 0.963 * heart
+      arm.rotation.y = -s * (0.068 + 0.254 * move)
       arm.rotation.z =
         s *
-        (0.22 +
-          0.029 * breath +
-          yay * 2.36 +
+        (0.186 +
+          0.025 * breath +
+          (girl ? 0.047 : 0.005) * move +
+          2.36 * yay +
           (s === 1 ? hi * (2.22 + 0.32 * sin(t * 11)) : 0) +
-          (jump ? 0.42 : 0))
+          0.44 * flight)
     }
     wings.forEach((wing, i) => (wing.rotation.y = (i ? 1 : -1) * (0.22 + 0.23 * sin(phase * 5))))
     cat.position.set(0.77, 0.09 * move * spring, -0.64 - 0.081 * sin(t * 3))
-    shadow.scale.setScalar(1 - jump * 0.37)
+    shadow.scale.setScalar(Math.max(0.4, 1 - jump * 0.31 - flight * 0.072))
   }
   animate(0, 0, 0, '')
   return { root, animate, detail, shadow, wear: wear.join() }

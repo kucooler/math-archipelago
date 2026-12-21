@@ -49,13 +49,53 @@ with sync_playwright() as p:
         ("wardrobe", dict(frame="full")),
         ("bags", dict(frame="full", angle=3.14159)),
         ("profile", dict(angle=0.98)),
-        ("sprint", dict(frame="full", speed=5, angle=1.25)),
+        ("sprint", dict(frame="full", speed=4.24, angle=1.25)),
         ("wave", dict(activity="hi")),
         ("sit", dict(frame="full", activity="sit", angle=0.64)),
-        ("walk", dict(frame="full", speed=2.82, angle=2.44)),
+        ("walk", dict(frame="full", speed=1.86, angle=2.44)),
     ]:
         metrics = a.evaluate("opts=>window.pose(opts)", args)
         print(key, metrics, flush=True)
         a.screenshot(path=str(shots / (key + ".jpg")), quality=95)
+    if os.getenv("MOTION"):
+        from base64 import b64decode
+
+        fps = 24
+        a.evaluate("motion()")
+        with subprocess.Popen(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-framerate",
+                str(fps),
+                "-f",
+                "image2pipe",
+                "-vcodec",
+                "mjpeg",
+                "-i",
+                "-",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "2",
+                "-crf",
+                "17",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                os.getenv("MOTION"),
+            ],
+            stdin=subprocess.PIPE,
+        ) as encoder:
+            for frame in range(174):
+                data = a.evaluate("opts=>motionFrame(opts)", dict(frame=frame, fps=fps))
+                encoder.stdin.write(b64decode(data))
+                if frame % 24 == 0:
+                    print("motion", frame)
+            encoder.stdin.close()
+            assert encoder.wait() == 0
     b.close()
     assert not errors, errors

@@ -1,3 +1,4 @@
+import { crownPrototype } from './crown.js'
 import * as T from 'three'
 import { kit, group, rng, discard } from './mesh.js'
 import { height, bridges } from './places.js'
@@ -30,7 +31,8 @@ export function village(root, house, block) {
   function put(name, x, y, z, size = 1, angle = 0, cast = true) {
     if (['Cottage', 'Home', 'Bridge', 'HillFarm'].includes(name))
       return batches.place(name, x, y, z, size, angle)
-    const o = new T.Mesh(shape('hamlet_' + name), mat)
+    const o = new T.Mesh(shape('hamlet_' + name), name === 'Oak' ? timber(true) : mat)
+    o.name = name
     o.position.set(x, y, z)
     o.rotation.y = angle
     o.scale.setScalar(size)
@@ -90,6 +92,10 @@ export function village(root, house, block) {
   block(-3.31, -5.82, 3.34, 1.887)
   put('Fruit', 3.744, 0, -6.044, 1, -0.25)
   block(3.744, -6.044, 3.39, 1.98)
+  const crownAsset = crownPrototype(time)
+  function crown(x, y, z, r, angle) {
+    batches.place('Crown', x, y, z, r, angle, crownAsset)
+  }
   function tree(x, z, size, apple = false, full = false) {
     const y = height(x, z)
     if (full) put('Oak', x, y, z, size, 0, false)
@@ -112,7 +118,7 @@ export function village(root, house, block) {
       }
     }
     block(x, z, size * 1.84, size * 1.84)
-    canopy(bunch, x, y, z, size, full, apple, A, R)
+    canopy(bunch, x, y, z, size, full, apple, A, R, crown)
   }
   tree(0.323, -12.861, 0.976, false, true)
   for (const [x, z, s] of [
@@ -285,6 +291,7 @@ export function village(root, house, block) {
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     if (bake !== lastBake || reduced !== lastQuality || !vp.equals(lastVP)) {
+      if (reduced !== lastQuality) crownAsset.quality(reduced)
       detail(reduced, camera, batches.update(vp, bake))
       lastVP.copy(vp)
       lastQuality = reduced

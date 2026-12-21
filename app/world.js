@@ -131,6 +131,8 @@ export async function createWorld(el) {
       a.shadow.material.uniforms.outdoors.value = out
       a.root.traverse((m) => {
         if (!m.isMesh) return
+        const outdoorLight = m.material.uniforms?.outside
+        if (outdoorLight) outdoorLight.value = out ? 1 : 0
         m.userData.originalCast ??= m.castShadow
         m.castShadow = !out && m.userData.originalCast
       })
@@ -207,8 +209,8 @@ export async function createWorld(el) {
       p.set(x, 0, z)
       for (const k in actors) if (k !== id) actors[k].root.visible = false
       yaw = 0
-      pitch = out ? 0.151 : 0.36
-      range = out ? 7.65 : 5.4
+      pitch = out ? 0.121 : 0.298
+      range = out ? 7.48 : 4.86
       obj().rotation.y = PI
       path = []
       target = ''
@@ -295,7 +297,7 @@ export async function createWorld(el) {
   })
   function zoom(delta) {
     if (portrait) {
-      range = camera.aspect < 0.81 ? 3.6 : 2.07
+      range = camera.aspect < 0.81 ? 2.81 : 1.61
       portrait = false
     }
     range = clamp(range + delta, 1.35, 9)
@@ -370,18 +372,20 @@ export async function createWorld(el) {
       mx = path[0][0] - p.x
       mz = path[0][1] - p.z
     }
-    const speed = paused ? 0 : run || keys.ShiftLeft || keys.ShiftRight || path.length ? 5.3 : 2.82
+    const speed = paused ? 0 : run || keys.ShiftLeft || keys.ShiftRight || path.length ? 4.24 : 1.86
     let m = hypot(mx, mz) || 1
     velocity.lerp(
       new T.Vector2((mx * speed) / m, (mz * speed) / m),
       1 - Math.exp(-dt * (path.length ? 28 : 17)),
     )
     if (path.length && !paused) velocity.set(mx, mz).multiplyScalar(Math.min(1 / dt, speed / m))
+    const px = p.x,
+      pz = p.z
     let x = p.x + velocity.x * dt,
       z = p.z + velocity.y * dt
     if (free(x, p.z)) p.x = x
     if (free(p.x, z)) p.z = z
-    const sp = velocity.length(),
+    const sp = dt > 0 ? hypot(p.x - px, p.z - pz) / dt : 0,
       ease = 1 - Math.exp(-dt * 14)
     if (sp > 0.2) {
       portrait = false
@@ -416,7 +420,11 @@ export async function createWorld(el) {
           if (actors[k]) actors[k].root.visible = false
           continue
         }
-        r = { x: p.x + (p.x > 19 ? -1 : 1), z: p.z - 0.62 * (1 - closeup), angle: obj().rotation.y }
+        r = {
+          x: p.x + (p.x > 19 ? -0.81 : 0.81),
+          z: p.z - 0.41 * (1 - closeup),
+          angle: obj().rotation.y,
+        }
         if (!free(r.x, r.z)) {
           r.x = p.x
           r.z = p.z + 0.85
@@ -442,7 +450,9 @@ export async function createWorld(el) {
     const buddy = actors[id === 'iz' ? 'mq' : 'iz']?.root.position
     const fx = p.x + (companion && buddy ? clamp(buddy.x - p.x, -1, 1) * 0.447 : 0)
     const fz = p.z + (companion && buddy ? clamp(buddy.z - p.z, -1, 1) * 0.457 : 0)
-    const near = camera.aspect < 0.81 ? 3.6 : companion ? 2.07 : 1.465
+    const stature = obj().scale.x
+    const near =
+      camera.aspect < 0.81 ? (companion ? 2.81 : 2.44 * stature) : companion ? 1.61 : 1.52 * stature
     const d = range * (camera.aspect < 0.85 ? 1.24 : 1) * (1 - closeup) + near * closeup,
       cx = sin(yaw) * cos(pitch),
       cz = cos(yaw) * cos(pitch)
@@ -464,7 +474,9 @@ export async function createWorld(el) {
           cam = t
           break
         }
-    const focus = (out ? 1.985 : 1.28) * (1 - closeup) + (companion ? 1.675 : 1.645) * closeup
+    const focus =
+      (out ? 1.69 : 1.113) * (1 - closeup) +
+      (companion ? (stature > 0.9 ? 1.469 : 1.317) : 1.648 * stature) * closeup
     camera.position.set(fx + cam * cx, p.y + focus + cam * sin(pitch), fz + cam * cz)
     camera.lookAt(fx, p.y + focus, fz)
     const reduced = qualityScale < 0.95 || (low && localStorage.quality !== 'high')

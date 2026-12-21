@@ -36,9 +36,19 @@ def face(girl):
     def section(y):
         i = next((j for j in range(1, len(rows)) if rows[j][0] >= y), len(rows) - 1)
         a, b = rows[i - 1 : i + 1]
-        return [
-            mix(x, t, clamp((y - a[0]) / (b[0] - a[0]))) for x, t in zip(a[1:], b[1:])
-        ]
+        t = clamp((y - a[0]) / (b[0] - a[0]))
+        left = rows[max(0, i - 2)]
+        right = rows[min(len(rows) - 1, i + 1)]
+        span = b[0] - a[0]
+
+        def hermite(k):
+            da = span * (b[k] - left[k]) / (b[0] - left[0])
+            db = span * (right[k] - a[k]) / (right[0] - a[0])
+            return mix(a[k], b[k], t * t * (3 - 2 * t)) + t * (1 - t) * (
+                (1 - t) * da - t * db
+            )
+
+        return [hermite(k) for k in (1, 2, 3)]
 
     def front(x, y):
         w, d, h = section(y)
@@ -47,7 +57,13 @@ def face(girl):
             -(((y + 0.083) / 0.018) ** 2) - (x / 0.017) ** 2
         ) + 0.008 * exp(-(((y + 0.062) / 0.045) ** 2) - (x / 0.017) ** 2)
         mouth = 0.005 * exp(-(((y + 0.13) / 0.026) ** 2) - (x / 0.048) ** 2)
-        return plane + nose + mouth
+        cheek = 0.0042 * exp(
+            -(((abs(x) - 0.102) / 0.058) ** 2) - ((y + 0.093) / 0.027) ** 2
+        )
+        socket = 0.0037 * exp(
+            -(((abs(x) - 0.092) / 0.052) ** 2) - ((y + 0.041) / 0.032) ** 2
+        )
+        return plane + nose + mouth + cheek - socket
 
     def sculpt(u, v):
         a = (u - 0.5) * tau
@@ -56,18 +72,18 @@ def face(girl):
         x = w * sin(a)
         z = front(x, y) if cos(a) >= 0 else h + d * cos(a)
         rouge = exp(-(((abs(x) - 0.124) / 0.051) ** 2) - ((y + 0.089) / 0.028) ** 2)
-        c = blend(0xFFC9A6, 0xFA836F, 0.65 * rouge)
+        c = blend(0xFFCEA8, 0xF9856C, 0.577 * rouge)
         c = blend(
             c,
             0xBF6350,
-            0.74 * clamp((y + 0.022) / 0.14) + 0.27 * clamp((-y - 0.164) / 0.046),
+            0.56 * clamp((y + 0.012) / 0.156) + 0.27 * clamp((-y - 0.164) / 0.046),
         )
         c = blend(
             c, 0xF58163, 0.44 * exp(-((x / 0.021) ** 2) - ((y + 0.091) / 0.023) ** 2)
         )
         return (x, y, z), c
 
-    grid(68, 54, sculpt, True)
+    grid(104, 82, sculpt, True)
     for s in S:
         sph(
             skin,
@@ -103,7 +119,7 @@ def face(girl):
             yy = y + (v - 0.5) * w * ((0.07 + 0.93 * sin(pi * u) ** 0.55) if tip else 1)
             return (x, yy, front(x, yy) + off), c
 
-        grid(14, 2, paint, reverse=path[0][0] > path[-1][0])
+        grid(19, 2, paint, reverse=path[0][0] > path[-1][0])
 
     for s in S:
         mark(
@@ -128,9 +144,9 @@ def face(girl):
             f = sin(pi * u) ** 0.72
             y = -0.052 + 0.004 * u + (0.013 * u if girl else 0)
             return (
-                0.041 + 0.101 * u,
-                y + (0.029 if girl else 0.038) * f,
-                y - (0.020 if girl else 0.026) * f,
+                0.039 + 0.103 * u,
+                y + (0.030 if girl else 0.039) * f,
+                y - (0.021 if girl else 0.027) * f,
             )
 
         def pigment(u, v):
@@ -140,25 +156,29 @@ def face(girl):
                 0xFFF6E9, 0xB6795B, 0.45 * clamp((v - 0.69) * 3.8)
             )
 
-        grid(18, 5, pigment, reverse=s < 0)
-        xc = 0.089
+        grid(28, 7, pigment, reverse=s < 0)
+        xc = 0.0875
         yc = -0.041 if girl else -0.045
 
         def iris(u, v):
             a = tau * u
-            x = xc + 0.024 * sin(a) * v
-            y = yc + (0.029 if girl else 0.034) * cos(a) * v
-            _, h, b = lids((x - 0.042) / 0.105)
+            x = xc + 0.0256 * sin(a) * v
+            y = yc + (0.03 if girl else 0.035) * cos(a) * v
+            _, h, b = lids((x - 0.039) / 0.103)
             y = min(h, max(b, y))
             light = clamp(0.42 + (yc - y) * 21)
-            c = blend(0x361921, 0xF6A339, light)
+            c = blend(0x2C1822, 0xE3962C, light)
+            radial = 0.48 + 0.5 * sin(a * 14 + v * 0.74)
+            c = blend(
+                c, 0xFFD862, light * radial * exp(-(((v - 0.764) / 0.154) ** 2)) * 0.638
+            )
             if v > 0.92:
                 c = 0x4C2421
-            if v < 0.5:
-                c = 0x30191C
+            if v < 0.498:
+                c = blend(0x20141E, 0x6F3023, 0.473 * light)
             return (x * s, y, front(x, y) + 0.0034), c
 
-        grid(24, 11, iris, True, reverse=s < 0)
+        grid(42, 15, iris, True, reverse=s < 0)
 
         def dot(x, y, w, h, c):
             sph(
@@ -180,7 +200,28 @@ def face(girl):
             y += mix(-0.0035, 0.002 + sin(u * pi * 0.83) * 0.005, v)
             return (x * s, y, front(x, y) + 0.006), 0x391C20
 
-        grid(22, 1, eyeliner, reverse=s < 0)
+        grid(32, 2, eyeliner, reverse=s < 0)
+        # Warm lid crease and a bright tear line just inside the lower lashes.
+        mark(
+            0xC0725B,
+            [
+                (s * 0.055, -0.017 if girl else -0.013),
+                (s * 0.09, 0.019),
+                (s * 0.136, -0.009),
+            ],
+            0.0018,
+            0.0032,
+        )
+        mark(
+            0xFFEFD9,
+            [
+                (s * 0.082, lids(0.42)[2] - 0.004),
+                (s * 0.098, lids(0.56)[2] - 0.004),
+                (s * 0.119, lids(0.77)[2] - 0.003),
+            ],
+            0.0019,
+            0.005,
+        )
         end = lids(1)[1]
         mark(
             ink,
@@ -228,9 +269,13 @@ def face(girl):
     piece("Laugh")
 
     def lips(u, v):
-        x = (u - 0.5) * 0.102
-        y = mix(-0.115 - 0.045 * sin(pi * u) ** 0.69, -0.115 - 0.008 * sin(pi * u), v)
-        c = 0xAD4140 if v > 0.42 else 0xEF7865
+        x = (u - 0.5) * 0.091
+        y = mix(-0.115 - 0.042 * sin(pi * u) ** 0.61, -0.115 - 0.005 * sin(pi * u), v)
+        c = (
+            blend(0x922F30, 0x6C2829, v)
+            if v > 0.38 - 0.16 * abs(u - 0.5)
+            else blend(0xFF9078, 0xF0695E, v * 2)
+        )
         if v > 0.81:
             c = 0xFFF3DA
         if v < 0.07 or v > 0.97:
@@ -241,17 +286,25 @@ def face(girl):
 
 
 def lock(points, w, base, axis=(0, 0, 1), n=9, m=11, depth=0.42, shine=True):
+    # Resolve individual ridges without adding a separate mesh per strand.
+    n += 4
+    m += 5
+
     # Tapered, twisted locks. Two wraparound bands and a dark underside.
     def col(u, v):
         a = u * tau
         l = max(0, -cos(a))
-        c = tint(base, 0.69 + 0.33 * l + 0.054 * sin(a * 3 + v * 4))
+        c = tint(
+            base,
+            0.597 + 0.401 * l + 0.096 * sin(a * 5 + v * 6) + 0.047 * sin(a * 9 - v * 4),
+        )
         if shine:
             h = v - 0.366 - 0.06 * sin(a * 3)
             c = blend(
                 c,
                 0xF5AB66,
-                (0.52 * exp(-((h / 0.046) ** 2)) + 0.112 * sin(a * 5 + 2 * v) ** 8) * l,
+                (0.398 * exp(-((h / 0.048) ** 2)) + 0.112 * sin(a * 5 + 2 * v) ** 8)
+                * l,
             )
         return c
 
@@ -285,7 +338,7 @@ def hair(girl):
             0.214 * cos(a) * cos(b) - 0.021,
         ), tint(base, 0.78 + 0.11 * v)
 
-    grid(48, 18, scalp, True)
+    grid(60, 24, scalp, True)
     sph(tint(base, 0.76), (0, -0.032, -0.118), (0.19, 0.109, 0.106), 24, 13)
     for layer, qty in enumerate([21, 19, 15]):
         for i in range(qty):
@@ -294,8 +347,8 @@ def hair(girl):
             def at(delta, r, y):
                 return (r * sin(a + delta), y, r * cos(a + delta) - 0.019)
 
-            b = (0.17 + R.random() * 0.244) * (1 if sin(a) > 0 else -1)
-            end = (-0.168 if girl else -0.168) + 0.089 * layer + 0.056 * R.random()
+            b = (0.178 + R.random() * 0.265) * (1 if sin(a) > 0 else -1)
+            end = -0.168 + 0.089 * layer + 0.056 * R.random()
             if cos(a) > 0.01:
                 end += 0.066
             ext = 0.259 + R.random() * 0.068 - (0.029 if girl else 0)
@@ -308,14 +361,14 @@ def hair(girl):
             ]
             lock(
                 pts,
-                0.064 - layer * 0.003,
+                0.058 - layer * 0.005,
                 tint(base, 0.95 + 0.29 * R.random()),
                 (sin(a), 0, cos(a)),
                 8,
                 12,
                 0.57,
             )
-            if i % 3 == 1:
+            if i % 2 == 1:
                 fly = [
                     pts[0],
                     at(-0.24, 0.278, 0.268),
@@ -350,6 +403,28 @@ def hair(girl):
                 15,
                 tip=True,
             )
+    # Fan the parting across the crown. The short arcs overlap the roots
+    # of the longer locks at both the fringe and the nape.
+    for j in range(6):
+        s = 1 if j % 2 else -1
+        h = 0.324 - 0.006 * (j // 2)
+        z = 0.085 - 0.066 * (j // 2)
+        part = -0.024 if girl else 0.031
+        path = [
+            (part, 0.245, z),
+            (part + 0.044 * s, h, z - 0.019),
+            (0.164 * s, h + 0.004, z - 0.056),
+            (0.215 * s, 0.168, z - 0.083),
+        ]
+        lock(path, 0.043, tint(base, 0.99 + 0.069 * j), (0, 1, 0), 9, 11, 0.538)
+        stroke(
+            tint(base, 1.64),
+            [(x, y + 0.022, w - 0.006) for x, y, w in path],
+            0.00135,
+            4,
+            11,
+            tip=True,
+        )
     # Sweeping asymmetric bangs and temple curls.
     for s in S:
         for j in range(4):
@@ -458,7 +533,25 @@ def hair(girl):
             m=20,
         )
         edge = [(x - 0.012, y + 0.002, z + 0.019) for x, y, z in path]
-        stroke(tint(base, 1.45), edge, 0.002, 4, 16, tip=True)
+        stroke(tint(base, 1.42), edge, 0.0013, 5, 22, tip=True)
+        # Hair wisps split off the outside edge near the temple.
+        for sign in S:
+            stray = [
+                (
+                    x + sign * (0.015 + 0.016 * j / (len(path) - 1)),
+                    y + 0.009 * sin(j + i),
+                    z + 0.011,
+                )
+                for j, (x, y, z) in enumerate(path)
+            ]
+            stroke(
+                tint(base, 1.288 if sign > 0 else 0.784),
+                stray,
+                0.00155,
+                4,
+                19,
+                tip=True,
+            )
     # Silhouette strands curling outward at the temples.
     for s in S:
         for j in range(2):
@@ -503,9 +596,9 @@ def hair(girl):
 
             tube(
                 tint(base, 1.12 + 0.074 * i),
-                [braid(j / 37) for j in range(38)],
-                [0.051 - 0.021 * j / 37 for j in range(38)],
-                8,
+                [braid(j / 58) for j in range(59)],
+                [0.054 - 0.022 * j / 58 for j in range(59)],
+                12,
                 0.93,
             )
         for s in S:
@@ -567,11 +660,11 @@ def dress(c, girl):
     piece("Skirt")
 
     def hem(a, t, offset=0):
-        radius = mix(0.177, 0.425, t**1.45)
+        radius = mix(0.193, 0.425, t**1.38)
         fold = (
             sin(13 * a + 0.58 * t) + 0.37 * sin(22 * a + t) + 0.21 * cos(7 * a - 2 * t)
         )
-        rr = radius + (0.005 + 0.023 * t) * fold + offset
+        rr = radius + (0.005 + 0.027 * t) * fold + offset
         return (
             rr * sin(a),
             1.042
@@ -583,13 +676,19 @@ def dress(c, girl):
     def skirt(u, v):
         a = tau * u
         return hem(a, 1 - v), tint(
-            c, 0.92 + 0.07 * sin(13 * a - v) + 0.065 * sin(a * 5) + v * 0.13
+            c,
+            0.92
+            + 0.07 * sin(13 * a - v)
+            + 0.065 * sin(a * 5)
+            + v * 0.13
+            + 0.104 * sin(13 * a + 0.58 * (1 - v))
+            + 0.046 * sin(22 * a - v),
         )
 
-    grid(88, 9, skirt, True)
+    grid(144, 17, skirt, True)
 
     def trim(col, a, b, off):
-        grid(88, 1, lambda u, v: (hem(u * tau, mix(b, a, v), off), col), True)
+        grid(144, 1, lambda u, v: (hem(u * tau, mix(b, a, v), off), col), True)
 
     trim(0x2F4675, 0.949, 1, 0.0015)
     trim(wheat, 0.93, 0.954, 0.002)
@@ -600,7 +699,7 @@ def dress(c, girl):
         t = 1.061 - v * 0.136 + 0.014 * cos(32 * a) * (1 - v)
         return hem(a, t, -0.026), tint(cream, 0.9 + 0.076 * cos(32 * a))
 
-    grid(96, 3, lace, True)
+    grid(160, 5, lace, True)
     for i in range(14):
         a = i * tau / 14
 
@@ -625,17 +724,23 @@ def cape(c):
         a = t * 2.47
         opening = 1 - abs(t)
         f = sin(a * 7 + 0.4 * v) + sin(a * 11 + 0.36) * 0.33
-        x = (0.336 + 0.14 * v**0.62 + 0.02 * f * v) * sin(a)
-        y = 1.472 - v * (0.692 - 0.273 * abs(t) ** 2) + 0.021 * f * v
-        z = -(0.196 + 0.116 * v + 0.026 * f * v) * cos(a) - 0.092 * v * opening
+        x = (0.294 + 0.182 * v**0.58 + 0.02 * f * v) * sin(a)
+        y = 1.43 - v * (0.65 - 0.273 * abs(t) ** 2) + 0.024 * f * v
+        z = -(0.164 + 0.148 * v + 0.034 * f * v) * cos(a) - 0.092 * v * opening
         return (x + d * sin(a), y, z - d * cos(a))
 
     grid(
-        58,
-        11,
+        98,
+        20,
         lambda u, v: (
             cloak(u * 2 - 1, v),
-            tint(c, 0.87 + 0.093 * sin(u * 34) + 0.09 * v),
+            tint(
+                c,
+                0.84
+                + 0.135 * sin(u * 34 + 0.4 * v)
+                + 0.16 * v
+                + 0.072 * sin(u * 55 + v),
+            ),
         ),
         reverse=False,
     )
@@ -644,7 +749,7 @@ def cape(c):
         (0.936, 0.959, wheat),
         (0.904, 0.911, gold),
     ]:
-        grid(58, 1, lambda u, v: (cloak(u * 2 - 1, mix(a, b, v), 0.003), col))
+        grid(98, 1, lambda u, v: (cloak(u * 2 - 1, mix(a, b, v), 0.003), col))
     for s in S:
         tube(wheat, [cloak(s, i / 11, 0.003) for i in range(12)], 0.005, 5)
     for j in range(16):
@@ -663,12 +768,17 @@ def cape(c):
     # Neck mantle, layered over the shoulders and gathered towards the clasp.
     def mantle(u, v):
         a = (u - 0.5) * tau
-        r = mix(0.142, 0.386, v)
-        y = 1.51 - 0.154 * v**1.58 + 0.008 * sin(a * 6) * v
+        r = mix(0.142, 0.389, v)
+        y = (
+            1.51
+            - 0.151 * v**2.56
+            + 0.008 * sin(a * 6) * v
+            - 0.137 * max(0, cos(a)) ** 4 * (1 - 0.602 * v)
+        )
         z = (0.121 + 0.109 * v + 0.021 * sin(v * pi)) * cos(a)
         return (r * sin(a), y, z), tint(c, 1.15 - 0.19 * v)
 
-    grid(38, 5, mantle, True)
+    grid(76, 10, mantle, True)
     tube(gold, [mantle(i / 38, 1)[0] for i in range(39)], 0.006, 5)
 
     # Draped hood with rolled edge.
@@ -681,7 +791,7 @@ def cape(c):
             -0.027 - r * cos(a) * 0.92,
         ), tint(c, 1.17 - 0.24 * v)
 
-    grid(32, 5, hood)
+    grid(65, 9, hood)
     tube(tint(c, 1.3), [hood(j / 32, 1)[0] for j in range(33)], 0.013, 6)
 
 
@@ -715,7 +825,7 @@ def body(girl, c):
             (1.483, 0.096, 0.082),
             (1.47, 0.074, 0.072),
         ],
-        36,
+        58,
         fold,
     )
     loft(
@@ -727,10 +837,10 @@ def body(girl, c):
             (1.5, 0.128, 0.113),
             (1.505, 0.081, 0.079),
         ],
-        32,
+        72,
         lambda a, v, i: (
-            1 + 0.037 * sin(17 * a),
-            0.012 * sin(a * 15) * v - 0.063 * max(0, cos(a)) ** 4,
+            1 + 0.046 * sin(17 * a),
+            0.014 * sin(a * 15) * v - 0.063 * max(0, cos(a)) ** 4,
             1 + 0.046 * sin(a * 15),
         ),
     )
@@ -904,6 +1014,23 @@ def body(girl, c):
             6,
             4,
         )
+    # Scalloped linen collar with a double-welt edge.
+    for side in S:
+
+        def collar(u, v):
+            a = side * (0.024 + u * 1.51)
+            r = 0.096 + 0.056 * v + 0.005 * sin(u * pi * 12) * v
+            return (
+                r * sin(a),
+                1.505
+                - 0.041 * max(0, cos(a)) ** 3
+                - 0.072 * v
+                + 0.009 * sin(u * pi * 12) * v,
+                0.014 + (r + 0.024 * v) * cos(a),
+            ), tint(cream, 1 - 0.143 * v - 0.097 * sin(u * 36))
+
+        grid(46, 5, collar, reverse=side > 0)
+        tube(0xD99748, [collar(i / 46, 1)[0] for i in range(47)], 0.0033, 5)
     if girl:
         dress(c, girl)
     else:
@@ -948,6 +1075,28 @@ def body(girl, c):
             [(x - 0.058, y + 0.143, z), (x, y + 0.235, z), (x + 0.058, y + 0.143, z)],
             0.012,
         )
+    # Curved leather piping around the flap, stitched corners and brass studs.
+    for sign in S:
+        stroke(
+            0xE3A065,
+            [
+                (x + sign * w * 0.466, y + h * 0.421, z - 0.101),
+                (x + sign * w * 0.51, y + 0.019, z - 0.106),
+                (x + sign * w * 0.35, y - 0.008, z - 0.107),
+                (x, y - 0.005, z - 0.109),
+            ],
+            0.0042,
+            6,
+            14,
+        )
+        for row in range(2):
+            sph(
+                gold,
+                (x + sign * w * 0.423, y + h * (0.32 - 0.51 * row), z - 0.101),
+                (0.007, 0.007, 0.004),
+                8,
+                5,
+            )
     for s in S:
         a = x + s * w * 0.253
         box(0x6A3924, (a, y + 0.034, z - 0.107), (0.034, h * 0.759, 0.016))
@@ -971,13 +1120,20 @@ def limbs(girl, c):
             [
                 (0.45, 0.061, 0.063, 0, x),
                 (0.508, 0.069, 0.064, 0.003, x),
-                (0.703, 0.086, 0.091, 0, x),
-                (0.929, 0.078, 0.095, 0, x),
+                (0.671, 0.081, 0.085, 0, x),
             ],
             14,
         )
         if girl:
-            loft(c, [(0.626, 0.089, 0.105, 0, x), (0.878, 0.087, 0.1, 0, x)], 14)
+            loft(
+                c,
+                [
+                    (0.626, 0.085, 0.093, 0, x),
+                    (0.785, 0.074, 0.093, 0, x),
+                    (0.914, 0.069, 0.082, 0, x),
+                ],
+                14,
+            )
         if not girl:
             loft(
                 0x5A4139,
@@ -1000,7 +1156,7 @@ def limbs(girl, c):
                 0x7D5542, [(0.535, 0.106, 0.113, 0, x), (0.596, 0.111, 0.119, 0, x)], 17
             )
         piece("Knee" + name)
-        sph(skin, (x, 0.465, 0), (0.063, 0.064, 0.066), 10, 6)
+        sph(skin, (x, 0.465, 0), (0.065, 0.065, 0.067), 18, 10)
         loft(
             skin,
             [
@@ -1056,6 +1212,32 @@ def limbs(girl, c):
                     1,
                     4,
                 )
+        for side in S:
+            stroke(
+                0xC98A5B,
+                [
+                    (x + 0.076 * side, 0.091, 0.084),
+                    (x + 0.07 * side, 0.139, 0.047),
+                    (x + 0.07 * side, 0.218, -0.012),
+                ],
+                0.004,
+                5,
+                8,
+            )
+        for j in range(2):
+            tube(
+                0xAC6F3B,
+                [
+                    (
+                        x + 0.085 * sin(a * tau / 28),
+                        0.032 + 0.013 * j,
+                        0.057 + 0.142 * cos(a * tau / 28),
+                    )
+                    for a in range(29)
+                ],
+                0.003,
+                4,
+            )
         piece("Arm" + name)
         q = s * 0.243
         loft(
@@ -1066,15 +1248,15 @@ def limbs(girl, c):
                 (1.108, 0.079, 0.084, 0, q),
                 (1.174, 0.077, 0.074, 0, q),
                 (1.219, 0.094, 0.091, 0, q),
-                (1.364, 0.123, 0.119, 0, q),
-                (1.425, 0.079, 0.09, 0, q),
-                (1.448, 0.011, 0.014, 0, q),
+                (1.364, 0.123 if girl else 0.076, 0.119 if girl else 0.078, 0, q),
+                (1.425, 0.079 if girl else 0.045, 0.09 if girl else 0.049, 0, q),
+                (1.448 if girl else 1.436, 0.011, 0.014, 0, q),
             ],
-            22,
+            44,
             lambda a, v, i: (
-                1 + 0.049 * sin(a * 7 + v),
+                1 + 0.077 * sin(a * 7 + v) + 0.024 * sin(13 * a - 2 * v),
                 0.012 * cos(4 * a + v) * sin(pi * v),
-                1 + 0.062 * sin(7 * a + v),
+                1 + 0.129 * sin(7 * a + v),
             ),
         )
         loft(c, [(1.155, 0.088, 0.089, 0, q), (1.194, 0.099, 0.099, 0, q)], 16)
@@ -1088,6 +1270,18 @@ def limbs(girl, c):
                     5,
                     (a * 0.31, 0, 0),
                 )
+
+        def ruffle(u, v):
+            a = tau * u
+            r = 0.089 + 0.019 * v + 0.009 * sin(11 * a + 0.6 * v)
+            return (
+                q + r * cos(a),
+                1.116 - 0.058 * v + 0.011 * sin(11 * a) * v,
+                r * sin(a),
+            ), tint(cream, 1 - 0.147 * v + 0.122 * sin(11 * a + 0.6 * v))
+
+        grid(52, 5, ruffle, True)
+        tube(0xDBA04F, [ruffle(i / 52, 1)[0] for i in range(53)], 0.0027, 4)
         piece("Fore" + name)
         sph(skin, (q, 1.09, 0), (0.058, 0.071, 0.057))
         loft(
@@ -1101,15 +1295,22 @@ def limbs(girl, c):
         )
         loft(tea, [(0.848, 0.046, 0.047, 0, q), (0.888, 0.048, 0.049, 0, q)], 14)
         sph(gold, (q + s * 0.043, 0.87, 0.014), (0.008, 0.013, 0.013), 7, 5)
-        sph(skin, (q, 0.793, 0.012), (0.042, 0.069, 0.053), 11, 7)
+        sph(skin, (q, 0.793, 0.012), (0.042, 0.067, 0.053), 17, 10)
         for j in range(4):
-            sph(
+            z = -0.024 + j * 0.023
+            length = [0.059, 0.073, 0.08, 0.071][j]
+            # Gently curled fingers, each ending in a rounded pad.
+            path = [
+                (q, 0.778, z),
+                (q - s * 0.003, 0.743, z + 0.004),
+                (q - s * 0.014, 0.773 - length, z + 0.006),
+                (q - s * 0.041, 0.774 - length, z + 0.004),
+            ]
+            tube(
                 skin,
-                (q - s * 0.011, 0.735 + 0.009 * abs(1 - j), -0.023 + j * 0.023),
-                (0.015, 0.05 - abs(j - 1) * 0.004, 0.013),
-                7,
-                5,
-                (0.13, 0, -s * 0.204),
+                [bez(path, i / 7) for i in range(8)],
+                [0.016, 0.015, 0.014, 0.013, 0.012, 0.012, 0.009, 0.002],
+                8,
             )
         sph(
             skin,

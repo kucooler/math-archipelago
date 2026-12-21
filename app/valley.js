@@ -86,7 +86,7 @@ export function horizon(root, bunch) {
     bunch(j % 2 ? 13 : 14, sin(a) * r, 10 + R() * 25, cos(a) * r, 27 + R() * 24, 24 + R() * 19)
   }
 }
-export function canopy(bunch, x, y, z, size, full, apples, A, R) {
+export function canopy(bunch, x, y, z, size, full, apples, A, R, crown) {
   const count = full ? 43 : 13
   for (let i = 0; i < count; i++) {
     const u = i * 2.39996,
@@ -97,7 +97,7 @@ export function canopy(bunch, x, y, z, size, full, apples, A, R) {
     const Y = y + (8.167 - 4.101 * v * v + R() * 1.24 - (full ? 0 : 1.344)) * size
     const w = size * (1.12 + R() * 0.734)
     // Small sprays at the edges, deeper blue-green boughs underneath.
-    bunch(0, X, Y - 0.87 * w, Z, w * 2.081, w * 1.482, 0x214933)
+    crown(X, Y - 0.077 * w, Z, (full ? 0.937 : 1.036) * w, u)
     const n = full ? 11 : 7
     for (let j = 0; j < n; j++) {
       let t = j * 2.398 + u,
@@ -119,17 +119,19 @@ export function canopy(bunch, x, y, z, size, full, apples, A, R) {
       const s = w * (1.136 + R() * 0.731)
       const dx = sin(t) * ref * w,
         dz = cos(t) * ref * w
-      bunch(0, X + dx, Y + w * h * 0.66 - s * 0.414, Z + dz, s, s * (0.63 + 0.316 * R()), c)
+      const height = s * (0.63 + 0.316 * R())
+      if (full || j % 2 === 0)
+        bunch(0, X + dx, Y + w * h * 0.66 - s * 0.314, Z + dz, s * 0.812, height * 0.838, c)
       if (full && light > 0.06) {
         for (let m = 0; m < 2; m++) {
           let a = R() * tau
           bunch(
             0,
-            X + dx + 0.481 * cos(a),
-            Y + w * h * 0.673 - 0.367,
-            Z + dz + 0.427 * sin(a),
-            1.147,
-            0.919,
+            X + dx + 0.567 * cos(a),
+            Y + w * h * 0.706 - 0.225,
+            Z + dz + 0.497 * sin(a),
+            0.948,
+            0.736,
             light > 0.52 ? 0xfff566 : 0xaacc28,
           )
         }

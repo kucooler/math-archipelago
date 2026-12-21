@@ -82,6 +82,6 @@ python checks/browser_smoke.py
 
 如已有 Chromium，可用 CHROMIUM 指定可执行文件位置。自动化使用 Chromium 和软件渲染，触控是仿真。iPad、iPhone、Mac Safari、华为、安卓、Windows 和电视的帧率、长时发热、后台恢复和浏览器兼容性仍需实机测量。移动端自适应画质保留相同地点和任务。
 
-室外场景的[截图对比和性能检查](workshop/OUTDOOR.md)包含贴图生成、固定机位复测和资源回收检查。
+见[树荫下的夏日](workshop/SUNLIGHT.md)，包含室外截图、角色尺寸、Blender 导出、光照烘焙、动作录像及性能复测步骤。
 
 角色和村庄模型源文件为 [Creekwind.blend](workshop/Creekwind.blend)。[建模说明及实拍对照](workshop/REVIEW.md) 包含本地导出和截图复查命令。游戏里使用项目概念图作为入口插画和美术参考，住宅内部保留示例户型。标题字体为 Ma Shan Zheng 子集，许可见 public/assets/OFL.txt。接口与规则集中于 server/，题库、活动与公共常量在 shared/。单进程 SQLite 适合小范围验证，正式多人服务还应补齐账户恢复、访问审计、数据导出及整户注销、自动备份、容量限制和可靠通知。
