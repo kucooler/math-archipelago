@@ -69,6 +69,14 @@ def shingle(s, x, y, z, pigment):
     grid(4, 2, surface, reverse=s < 0, soft=False)
 
 
+def doorway(first):
+    # The village kit uses two metres to one layout unit. Keep the large
+    # timber shell and fit a human-sized doorway and joinery into the bay.
+    for k in range(first, len(pos)):
+        x, z, y = pos[k]
+        pos[k] = (x * 0.536, z, y * 0.444)
+
+
 def house(detail):
     box(cream, (0, 1.75, 0), (6, 3.54, 4))
     box(stone, (0, 0.17, 0), (6.14, 0.4, 4.12))
@@ -214,6 +222,46 @@ def house(detail):
                     6,
                     3,
                 )
+    # Second storey, balcony rails, stud work and an inset light over the porch.
+    for side in S:
+        z = side * 2.098
+        box(post, (0, 1.576, z), (6.144, 0.119, 0.111))
+        for i in [-2, -1, 0, 1, 2]:
+            x = i * 0.956
+            if i == 0 or side < 0:
+                box(post, (x, 2.456, z), (0.692, 0.961, 0.15))
+                box(0x466985, (x, 2.456, z + side * 0.082), (0.55, 0.815, 0.036))
+                box(raw, (x, 2.456, z + side * 0.111), (0.034, 0.807, 0.032))
+                box(edge, (x, 2.512, z + side * 0.11), (0.542, 0.033, 0.033))
+                box(wood, (x, 1.973, z), (0.794, 0.066, 0.27))
+        for q in S:
+            for a in [-1, 1]:
+                box(post, (q * 3.031, 1.589, a * 0.977), (0.102, 0.117, 2.057))
+                for i in range(3):
+                    box(
+                        raw,
+                        (q * 3.02, 2.559, a * (0.18 + i * 0.631)),
+                        (0.083, 1.87, 0.059),
+                    )
+        if side < 0:
+            for x in [-2, 0, 2]:
+                box(raw, (x, 0.869, z), (0.833, 0.728, 0.15))
+                box(0x4B657B, (x, 0.869, z - 0.08), (0.731, 0.627, 0.04))
+                box(edge, (x, 0.869, z - 0.112), (0.033, 0.647, 0.027))
+    box(wood, (0, 1.587, 2.379), (2.375, 0.088, 0.749))
+    for j in range(13):
+        box(jitter(blue), (j * 0.174 - 1.044, 1.641, 2.393), (0.17, 0.065, 0.821))
+    for side in S:
+        x = side * 0.979
+        box(wood, (x, 0.764, 2.594), (0.112, 1.572, 0.106))
+        box(stone, (x, 0.149, 2.594), (0.192, 0.318, 0.197))
+        band(wood, (x, 1.128, 2.594), (x * 0.593, 1.521, 2.594), 0.069, 0.072)
+    for y in [1.969, 2.328]:
+        box(raw, (0, y, 2.469), (1.528, 0.045, 0.06))
+    for j in range(11):
+        box(wood, (0.142 * j - 0.71, 2.15, 2.469), (0.026, 0.37, 0.033))
+    box(post, (0, 1.894, 2.261), (1.583, 0.129, 0.531))
+    first = len(pos)
     # Round-headed blue door, recessed diamond glazing, strap hinges and brass knocker.
     box(shadow, (0, 1.087, 2.05), (1.72, 2.174, 0.163))
     for j in range(11):
@@ -230,7 +278,8 @@ def house(detail):
             (0.222, 0.191, 0.266),
             (0, 0, -a),
         )
-    box(stone, (0, 0.079, 2.516), (2.283, 0.158, 0.868), chamfer=0.068)
+    box(stone, (0, 0.079, 2.516), (3.173, 0.158, 0.868), chamfer=0.068)
+    doorway(first)
     if not detail:
         return
     for s in S:
@@ -251,6 +300,7 @@ def house(detail):
                 (1.934, 4.75 + i * 0.364, -0.49 + s * 0.396),
                 (0.701, 0.042, 0.041),
             )
+    first = len(pos)
     lantern(1.226, 2.715, 2.599)
     for y in [0.432, 1.225]:
         box(metal, (0, y, 2.208), (1.48, 0.088, 0.066))
@@ -262,6 +312,7 @@ def house(detail):
         box(post, (0, 1.87, 2.261), (0.468, 0.032, 0.022), (0, 0, 0.7854 * s))
     ring(brass, 0.526, 1.056, 2.282, 0.113, 0.028, 0.049, 16)
     sph(brass, (0.526, 1.165, 2.266), (0.048, 0.058, 0.052))
+    doorway(first)
     for i in range(12):
         if abs(i - 5.5) < 2:
             continue
@@ -325,6 +376,7 @@ def bridge():
             (0.267 * sin(z * pi / 4), 0, 0),
             0.025,
         )
+    rail = len(pos)
     for s in S:
         x = 1.344 * s
         for k in range(5):
@@ -348,6 +400,10 @@ def bridge():
                     (0.136, size, 0.457),
                     (0.267 * sin((z + 0.2145) * pi / 4), 0, 0),
                 )
+
+    for i in range(rail, len(pos)):
+        x, z, y = pos[i]
+        pos[i] = x, z, h(z) + (y - h(z)) * 0.59
 
 
 def fence():
@@ -475,6 +531,7 @@ def stall(c):
                 ), tint(color, 0.9)
 
             grid(6, 1, fringe)
+    table = len(pos)
     box(post, (0, 0.463, 0.361), (2.847, 0.882, 0.91))
     box(raw, (0, 0.943, 0.361), (3.136, 0.124, 1.019), chamfer=0.038)
     for i in range(14):
@@ -500,6 +557,15 @@ def stall(c):
                 jitter(0xDA3924 if x < 0.5 else 0xFFBA33), p, (0.119, 0.12, 0.119), 7, 5
             )
             bar(post, p, (p[0] + 0.02, p[1] + 0.156, p[2]), 0.012, 1, 4)
+
+    for i in range(table, len(pos)):
+        x, z, y = pos[i]
+        pos[i] = x, z, y * 0.501
+    for y in [0.127, 0.406]:
+        box(0xCF9663, (0, y, 0.901), (2.902, 0.023, 0.045))
+    for s in S:
+        for j in range(3):
+            box(wood, (s * 1.57, 0.345 + j * 0.47, 0), (0.071, 0.054, 1.608))
 
 
 def trunk():

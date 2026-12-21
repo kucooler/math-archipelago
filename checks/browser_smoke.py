@@ -8,6 +8,9 @@ url = os.environ.get("URL", "http://localhost:3030")
 shots = Path(".run/screenshots")
 shots.mkdir(exist_ok=True, parents=True)
 errors = []
+# SwiftShader can take over a second per frame when several browsers are
+# sharing the CPU. Allow more wall time for the longer outdoor walks in CI.
+travel_ms = int(os.environ.get("TRAVEL_TIMEOUT_MS", "105000"))
 
 
 def make(w=1366, h=800, touch=False):
@@ -41,7 +44,7 @@ def allgames():
         print("goto", dest)
         act("h:map")
         a.locator('[data-id="' + dest + '"]').last.tap()
-        expect(a.locator("#prompt")).to_have_text(prompt, timeout=90000)
+        expect(a.locator("#prompt")).to_have_text(prompt, timeout=travel_ms)
         act("h:use")
 
     def solve(text, k):
@@ -143,7 +146,7 @@ def route():
     def goto(dest, prompt):
         act("h:map")
         a.locator('[data-id="' + dest + '"]').last.evaluate("(b)=>b.click()")
-        expect(a.locator("#prompt")).to_have_text(prompt, timeout=105000)
+        expect(a.locator("#prompt")).to_have_text(prompt, timeout=travel_ms)
         act("h:use")
 
     a.evaluate('localStorage.quality="low"')
@@ -179,7 +182,7 @@ def mill():
         if shot:
             cap(a, "map")
         a.locator('[data-id="' + place + '"]').last.click()
-        expect(a.locator("#prompt")).to_have_text(label, timeout=90000)
+        expect(a.locator("#prompt")).to_have_text(label, timeout=travel_ms)
         click("h:use")
 
     a.evaluate('localStorage.quality="low"')
@@ -210,7 +213,7 @@ def touch():
     a.locator('[data-a="h:map"]').first.tap()
     cap(a, "tmap")
     a.locator('[data-id="garden"]').tap()
-    expect(a.locator("#prompt")).to_have_text("向阳花圃", timeout=90000)
+    expect(a.locator("#prompt")).to_have_text("向阳花圃", timeout=travel_ms)
     a.locator(".prompt").tap()
     a.locator("#guess").fill("3")
     a.locator('[data-a="g:submit"]').tap()

@@ -6,8 +6,8 @@ import { summerSky } from '../app/summer.js'
 import { discard, group } from '../app/mesh.js'
 await loadSummer()
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(49, 1.75, 0.05, 160)
-scene.fog = new T.FogExp2(0xb4dff7, 0.0157)
+  cam = new T.PerspectiveCamera(49, 1.75, 0.05, 320)
+scene.fog = new T.FogExp2(0xb4dff7, 0.0073)
 const ren = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 ren.setSize(1260, 720)
 document.body.append(ren.domElement)
@@ -17,6 +17,9 @@ scene.background = new T.Color(0xbbddf4)
 scene.add(sky, sun, sun.target, new T.HemisphereLight(0xfffeff, 0xf5dfd4, 1.775))
 const house = { beds: [0, 0, 0, 0], lamps: false }
 const views = {
+  windhill: [-16.22, 7.14, -13.21, -17.29, 8.41, -29.6],
+  cedars: [30.8, 4.48, -16.8, 31, 5.38, -23],
+  wildflowers: [24.85, 1.24, 27.87, 27, 1.2, 34.7],
   gate: [0.447, 3.136, 17.273, 0.447, 1.985, 9.717],
   creek: [1.1, 1.88, 5.94, 7.42, 1.874, 0.09],
   lane: [-0.23, 1.93, 12.522, -5.84, 1.951, 9.05],
@@ -32,15 +35,17 @@ const tick = village(map, house, (...a) => blocks.push(a))
 const buildMs = Math.round(performance.now() - begin)
 const foliage = map.children.find((m) => m.geometry?.isInstancedBufferGeometry).geometry
 const crowns = map.getObjectByName('Crown')
-const batches = map.children.filter((m) => m.isInstancedMesh && m !== crowns)
+const batches = map.children.filter(
+  (m) => m.isInstancedMesh && m !== crowns && !m.name.startsWith('Fir'),
+)
 window.view = ({ key, low = false, t = 0.61, flow = 5, bake = false }) => {
   let [x, y, z, a, b, c] = views[key]
-  cam.position.set(x, y, z)
-  cam.lookAt(a, b, c)
+  cam.position.set(2 * x, 2 * y, 2 * z)
+  cam.lookAt(2 * a, 2 * b, 2 * c)
   cam.updateMatrixWorld()
   sky.position.copy(cam.position)
-  sun.position.set(a + 9, 16, c + 7)
-  sun.target.position.set(a, 0, c)
+  sun.position.set(72, 128, 56)
+  sun.target.position.set(0, 0, 0)
   tick(t, flow, 0.02, low, cam, bake)
   ren.render(scene, cam)
   return {
@@ -72,7 +77,7 @@ window.verify = () => {
   const back = window.view({ key: 'reverse' })
   assert(gate.triangles - low.triangles >= 40 * gate.crowns, 'low tier must trim folded leaves')
   assert(low.plants < gate.plants, 'low tier must reduce vegetation submissions')
-  assert(batches.length === 4 && bake.structures === 23, 'missing shadow casters')
+  assert(batches.length === 4 && bake.structures === 17, 'missing shadow casters')
   assert(
     back.structures < gate.structures && gate.structures < bake.structures,
     'per-instance frustum culling',

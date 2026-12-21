@@ -144,7 +144,8 @@ async function action(el) {
             )
             .join('') +
           '</div><p class="spaced">选择画质不会改变地图和可玩的内容。</p>' +
-          btn('audio', '音乐', 'Music'),
+          btn('audio', '音乐', 'Music') +
+          (S.game ? btn('debug', S.game.debug.enabled ? '隐藏 FPS' : '显示 FPS', 'Settings') : ''),
       ) +
         card(
           '<div class="row">' +
@@ -155,6 +156,10 @@ async function action(el) {
         ),
     )
     return
+  }
+  if (a === 'debug' && S.game) {
+    S.game.debug.toggle()
+    return close()
   }
   if (a === 'quality') {
     localStorage.quality = el.dataset.id

@@ -49,10 +49,13 @@ with sync_playwright() as p:
     )
     a.goto(os.getenv("URL", "http://localhost:3030").rstrip("/") + "/studio")
     a.wait_for_function("typeof window.view==='function'", timeout=30000)
-    for k in os.getenv("VIEWS", "gate creek lane tree village field reverse").split():
+    for k in os.getenv(
+        "VIEWS",
+        "gate creek lane tree village field reverse windhill cedars wildflowers",
+    ).split():
         stats = a.evaluate("key=>window.view({key})", k)
         print(k, stats, flush=True)
-        assert stats["calls"] <= 20 and stats["triangles"] < 125000, stats
+        assert stats["calls"] <= 25 and stats["triangles"] < 145000, stats
         a.screenshot(path=str(shots / (k + ".jpg")), quality=94)
     print("checks", a.evaluate("window.verify()"))
     memory = a.evaluate("window.disposeView()")

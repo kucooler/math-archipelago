@@ -21,12 +21,17 @@ if absent:
 # scene has no duplicate figures. All pivots and silhouette anchors are shared.
 for o in list(bpy.context.scene.objects):
     part = o.name.split("_", 1)[-1]
-    if not o.name.startswith(("iz_", "mq_")) or part in {
-        "Eyes",
-        "Laugh",
-        "Grin",
-        "Blink",
-    }:
+    if (
+        o.type != "MESH"
+        or not o.name.startswith(("iz_", "mq_"))
+        or part
+        in {
+            "Eyes",
+            "Laugh",
+            "Grin",
+            "Blink",
+        }
+    ):
         continue
     dup = o.copy()
     dup.name = o.name + "Far"
@@ -36,12 +41,20 @@ for o in list(bpy.context.scene.objects):
     mod.ratio = {
         "Locks": 0.167,
         "Skin": 0.198,
-        "Cape": 0.39,
+        "ArmL": 0.37,
+        "ArmR": 0.37,
+        "Jacket": 0.4,
+        "KneeR": 0.389,
+        "KneeL": 0.389,
         "Skirt": 0.365,
         "Braid": 0.371,
-    }.get(part, 0.529)
+    }.get(part, 0.356)
     bpy.context.view_layer.objects.active = dup
+    bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
     bpy.ops.object.modifier_apply(modifier=mod.name)
+# The library displays the siblings side by side. Export both in actor space.
+for rig in ("izRig", "mqRig"):
+    bpy.data.objects[rig].location.x = 0
 bpy.ops.export_scene.gltf(
     filepath=str(out / "summer.glb"),
     export_format="GLB",
@@ -56,6 +69,10 @@ print(
     "Creekwind",
     len(bpy.context.scene.objects),
     "meshes",
-    sum(len(o.data.loop_triangles) for o in bpy.context.scene.objects),
+    sum(
+        len(o.data.loop_triangles)
+        for o in bpy.context.scene.objects
+        if o.type == "MESH"
+    ),
     "triangles across all levels and expressions",
 )

@@ -1093,3 +1093,63 @@ progress {
     font-size: 15pt;
   }
 }
+
+/* Performance monitor stays outside the map, joystick and portrait controls. */
+#hud .perf {
+  position: absolute;
+  top: calc(max(22px, env(safe-area-inset-top)) + 62px);
+  right: var(--pad);
+  text-align: right;
+  font:
+    600 12px/1.65 ui-monospace,
+    monospace;
+  color: #fffbea;
+  font-variant-numeric: tabular-nums;
+}
+.perf button,
+.perf section {
+  font: inherit;
+  background: #143735eb;
+  border: 1px solid #fff4bf59;
+  border-radius: 16px;
+  padding: 5px 12px;
+  color: inherit;
+  box-shadow: 0 2px 7px #0a242d24;
+}
+.perf .perfToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.perfToggle i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a9f6ad;
+}
+.perfToggle span {
+  color: #ffdc89;
+  padding-left: 10px;
+  border-left: 1px solid #faf2da47;
+}
+.perf section {
+  padding: 12px;
+  margin-top: 6px;
+  text-align: left;
+  white-space: pre;
+  pointer-events: auto;
+}
+.perf section button {
+  margin: 10px 6px 0 0;
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+@media (max-width: 790px), (max-height: 530px) {
+  #hud .perf {
+    top: calc(max(13px, env(safe-area-inset-top)) + 51px);
+    font-size: 10px;
+  }
+  .perf button {
+    padding: 4px 8px;
+  }
+}

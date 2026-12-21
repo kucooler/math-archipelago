@@ -12,7 +12,7 @@ export function villageBatches(root, mat) {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere()
     tmp.position.set(x, y, z)
     tmp.rotation.y = yaw
-    tmp.scale.set(s, prototype ? s * 0.724 : s, s)
+    tmp.scale.set(s, name === 'Crown' ? s * 0.724 : s, s)
     tmp.updateMatrix()
     const matrix = tmp.matrix.clone()
     if (!groups.has(name))
@@ -31,12 +31,20 @@ export function villageBatches(root, mat) {
       root.add(b.mesh)
     }
   }
-  function update(vp, bake = false) {
+  function update(vp, bake = false, cam) {
     frustum.setFromProjectionMatrix(vp)
-    for (const b of groups.values()) {
+    for (const [name, b] of groups) {
+      // Only the offline bake needs high geometry across the whole valley.
+      // Refresh shadow casters at the same LOD the player will see.
+      const full = bake === true
+      const all = full || (bake === 'shadow' && b.mesh.castShadow)
       let dirty = false
       for (const item of b.items) {
-        const inside = bake || frustum.intersectsSphere(item.bounds)
+        let inside = all || frustum.intersectsSphere(item.bounds)
+        if (inside && (name === 'Fir' || name === 'FirFar')) {
+          const near = full || item.bounds.center.distanceToSquared(cam) < 361
+          inside = name === 'Fir' ? near : !near
+        }
         if (inside !== item.visible) {
           item.visible = inside
           dirty = true
@@ -145,7 +153,7 @@ export function meadow(root) {
          float k=anchor.w;
          vec3 center=anchor.xyz;
          float sky=step(12.5,k)*(1.-step(14.5,k));
-         center+=cameraPosition*sky;
+         center+=cameraPosition*.5*sky;
          vec3 side=size.z>7.?normalize(vec3(viewMatrix[0].x,0.,viewMatrix[2].x)):vec3(cos(size.z),0.,-sin(size.z));
          float rise=position.y;
          float grass=step(1.5,k)*(1.-step(7.5,k));
@@ -159,10 +167,10 @@ export function meadow(root) {
          p.y-=min(.186,size.y*(.073+.065*size.w))*sink*(1.-rise);
          if(k>=2.&&k<=6.)p.xz+=vec2(-side.z,side.x)*position.x*(size.w-.5)*.646*size.x;
          vec4 mv=modelViewMatrix*vec4(p,1.);
-         float dist=-mv.z;
+         float dist=-mv.z*.5;
          haze=(1.-sky)*min(.937,1.-exp(-.000187*dist*dist));
          float fade=grass*smoothstep(12.9,24.9,dist);
-         mv.y-=fade*size.y;
+         mv.y-=fade*size.y*2.;
          vec2 uv=vec2(.5+position.x*sign(size.w-.501),1.-rise);
          atlasUV=(vec2(mod(k,4.),floor(k/4.))+.01+.98*uv)*.25;
          pigment=tint*(1.+(size.w-.5)*.14*(1.-sky));
@@ -171,7 +179,7 @@ export function meadow(root) {
          if(k==2.)pigment*=mix(vec3(.425,.298,.269),vec3(.99,.821,.62),rise)*(.92+.21*fold);
          if(k==7.)pigment*=vec3(.97,.842,.826);
          if(k>=2.&&k<=7.||k>=10.&&k<=12.){
-           vec2 groundUV=.5+center.xz*vec2(1.,-1.)/48.;
+           vec2 groundUV=.5+center.xz*vec2(1.,-1.)/88.;
            pigment*=clamp(.333+.891*texture2D(baked,groundUV).rgb,.48,1.09);
          }
          if(k==3.)pigment*=vec3(.941,.964,.857);
@@ -179,9 +187,10 @@ export function meadow(root) {
          if(k==0.||k==1.||k==15.){
            float depth=-(modelViewMatrix*vec4(center,1.)).z;
            float limit=mix(2.3,6.3,smoothstep(3.9,7.,cameraPosition.y));
-           if(depth<limit)mv=vec4(0.,0.,2.,1.);
+           if(depth<limit*1.32)mv=vec4(0.,0.,2.,1.);
          }
          gl_Position=projectionMatrix*mv;
+         if(sky>.5)gl_Position.z=gl_Position.w*.999996;
        }`,
       fragmentShader: `
        uniform sampler2D atlas;
@@ -205,7 +214,7 @@ export function meadow(root) {
     let changed = -1,
       offset = 0
     for (const c of cells.values()) {
-      const dist = c.sphere.center.distanceToSquared(cam.position)
+      const dist = c.sphere.center.distanceToSquared(cam)
       const visible = c.cloud || (frustum.intersectsSphere(c.sphere) && (!c.grass || dist < 841))
       const tier = dist > 529 ? 0 : reduced || dist > 256 ? 1 : 2
       const n = visible ? c.lengths[tier] : 0
@@ -227,4 +236,49 @@ export function meadow(root) {
     attr.needsUpdate = true
   }
   return { bunch, finish, time, detail }
+}
+
+// Cull static details in chunks without paying a draw call per chunk. Only
+// rewrite indices from the first changed chunk. Positions stay on the GPU.
+export function staticCells(mesh, width) {
+  const g = mesh.geometry,
+    indices = g.index,
+    p = g.attributes.position,
+    cells = new Map()
+  const v = new T.Vector3()
+  for (let i = 0; i < indices.count; i += 3) {
+    const first = indices.getX(i)
+    const id = Math.floor(p.getX(first) / width) * 1024 + Math.floor(p.getZ(first) / width)
+    if (!cells.has(id)) cells.set(id, { bounds: new T.Box3(), list: [] })
+    const cell = cells.get(id)
+    for (let j = i; j < i + 3; j++) {
+      const k = indices.getX(j)
+      cell.list.push(k)
+      cell.bounds.expandByPoint(v.fromBufferAttribute(p, k))
+    }
+  }
+  for (const cell of cells.values()) cell.list = new indices.array.constructor(cell.list)
+  indices.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled = false
+  return (frustum, bake) => {
+    let n = 0,
+      start = Infinity
+    for (const c of cells.values()) {
+      const visible = Boolean(bake) || frustum.intersectsBox(c.bounds)
+      if (c.visible !== visible) {
+        c.visible = visible
+        start = Math.min(start, n)
+      }
+      if (!visible) continue
+      if (start <= n) indices.array.set(c.list, n)
+      n += c.list.length
+    }
+    mesh.visible = n > 0
+    g.setDrawRange(0, n)
+    if (start >= n) return
+    for (const r of indices.updateRanges) start = Math.min(start, r.start)
+    indices.clearUpdateRanges()
+    indices.addUpdateRange(start, n - start)
+    indices.needsUpdate = true
+  }
 }

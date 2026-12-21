@@ -90,8 +90,8 @@ void bake(bool ground, int size, int slices, int samples, const char *name) {
 #pragma omp parallel for schedule(dynamic, 128)
   for (int i = 0; i < length; i++) {
     Sampler rng{uint32_t(i) * 2654435761u + 4813789u};
-    float x = 48.f * ((i % size + .5f) / size - .5f),
-          z = 48.f * ((i / size % size + .5f) / size - .5f);
+    float x = 88.f * ((i % size + .5f) / size - .5f),
+          z = 88.f * ((i / size % size + .5f) / size - .5f);
     float y =
         ground
             ? .028f + std::min(2.9f, .08f * powf(std::max(-z - 12, 0.f), 1.5f))
@@ -148,8 +148,8 @@ int main() {
   rtcAttachGeometry(scene, g);
   rtcReleaseGeometry(g);
   rtcCommitScene(scene);
-  bake(true, 768, 1, 48, ".run/bounce.ppm");
-  bake(false, 112, 12, 96, ".run/probes.ppm");
+  bake(true, 1280, 1, 48, ".run/bounce.ppm");
+  bake(false, 160, 12, 96, ".run/probes.ppm");
   rtcReleaseScene(scene);
   rtcReleaseDevice(device);
 }

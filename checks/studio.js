@@ -22,7 +22,8 @@ window.pose = ({ frame = 'portrait', angle = 0, time = 0.88, activity = '', spee
     h.root.position.x = (close ? 0.294 : 0.573) * (i ? 1 : -1)
     h.root.position.y = close ? (i ? -0.107 : 0.082) : 0
     h.root.rotation.y = angle + (i ? -0.14 : 0.14)
-    for (let j = 0; j < steps; j++) h.animate(time + j * 0.023, 0.023, speed, activity)
+    for (let j = 0; j < steps; j++)
+      h.animate(time + j * 0.023, 0.023, speed, activity, 0, i === 0 ? -1 : 1)
   }
   cam.position.set(0, y + (close ? 0 : 0.112), close ? 1.488 : 4.283)
   cam.lookAt(0, y, 0)
@@ -81,7 +82,7 @@ window.motion = () => {
       actors[1 - i].root.visible = false
       a.root.visible = true
       a.root.position.z = distance
-      a.animate(t, dt, speed, t > 6.1 ? 'hi' : '')
+      a.animate(t, dt, speed, t > 6.1 ? 'hi' : '', 0, i === 0 ? -1 : 1)
       ren.setViewport(i * size, 0, size, h)
       ren.setScissor(i * size, 0, size, h)
       ren.render(scene, cam)

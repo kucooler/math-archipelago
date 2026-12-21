@@ -3,42 +3,16 @@ import * as T from 'three'
 import { session as S, api, transmit } from './store.js'
 import { hero } from './hero.js'
 import { village, indoor } from './land.js'
-import { height, locations, bridges, zoneName } from './places.js'
+import { surface, locations, metres, outings, zoneName } from './places.js'
 import { group, discard } from './mesh.js'
 import { toast, $, close, note } from './ui.js'
 import { roles, ids } from '../shared/core.js'
+import { diagnostics } from './diagnostics.js'
+import { route, obstacles } from './navigation.js'
 import { hudClick } from './hud.js'
 const { abs, sin, cos, hypot, atan2, PI } = Math,
   clamp = T.MathUtils.clamp
 const blend = (a, b, s) => a + atan2(sin(b - a), cos(b - a)) * s
-function route(x, z, X, Z, free) {
-  const grid = (a, b) => Math.round(a * 2) * 200 + Math.round(b * 2)
-  const start = grid(x, z),
-    seen = new Set([start]),
-    q = [[x, z, []]]
-  for (let i = 0; i < q.length; i++) {
-    let [a, b, path] = q[i]
-    if (hypot(a - X, b - Z) < 0.51) return [...path, [a, b]]
-    for (const [da, db] of [
-      [0, -1],
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [1, 1],
-      [-1, -1],
-      [-1, 1],
-      [1, -1],
-    ]) {
-      let u = a + da * 0.5,
-        v = b + db * 0.5,
-        id = grid(u, v)
-      if (seen.has(id) || !free(u, v)) continue
-      seen.add(id)
-      q.push([u, v, [...path, [u, v]]])
-    }
-  }
-  return []
-}
 import { loadSummer, disposeSummer } from './models.js'
 export async function createWorld(el) {
   await loadSummer()
@@ -50,7 +24,7 @@ export async function createWorld(el) {
   renderer.shadowMap.type = T.PCFShadowMap
   el.appendChild(canvas)
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(49, 1, 0.05, 160),
+    camera = new T.PerspectiveCamera(49, 1, 0.05, 320),
     sun = new T.DirectionalLight(0xffecd3, 2.674)
   scene.add(sun, sun.target, new T.HemisphereLight(0xfffeff, 0xf5dfd4, 1.775))
   sun.castShadow = true
@@ -97,7 +71,8 @@ export async function createWorld(el) {
     period = 0,
     water = S.data.house.gates?.reduce((a, b) => a + b, 0) ?? 5
   const actors = {},
-    obj = () => actors[id].root
+    obj = () => actors[id].root,
+    debug = diagnostics(renderer, scene, actors)
   let low = matchMedia('(pointer:coarse)').matches
   function resize() {
     camera.aspect = el.clientWidth / el.clientHeight
@@ -140,18 +115,7 @@ export async function createWorld(el) {
     a.root.visible = true
     return a
   }
-  function free(x, z) {
-    if (
-      out
-        ? abs(x) > 21 ||
-          z > 19 ||
-          z < -19 ||
-          (z > 1.83 && z < 6.17 && !bridges.some((b) => abs(b - x) < 1.13))
-        : abs(x) > 6 || abs(z) > 4.65
-    )
-      return false
-    return !blocks.some(([a, b, w, d]) => abs(a - x) < w / 2 + 0.18 && abs(b - z) < d / 2 + 0.18)
-  }
+  const free = (x, z) => blocks.free(x, z)
   function appearance() {
     return out ? JSON.stringify([S.data.house.beds, S.data.house.lamps]) : S.data.roster[zone]?.room
   }
@@ -172,7 +136,13 @@ export async function createWorld(el) {
     closeup = 0
     zone = name
     out = name === 'village'
-    placeList = locations(zone)
+    placeList = locations(zone).map(([key, t, i, x, z]) => [
+      key,
+      t,
+      i,
+      out ? x * metres : x,
+      out ? z * metres : z,
+    ])
     if (map && map !== exterior?.map) discard(map)
     if (exterior) exterior.map.visible = out
     skin = appearance()
@@ -181,36 +151,39 @@ export async function createWorld(el) {
       syncGarden()
     } else {
       map = group(scene)
-      const obstacles = []
-      const block = (...a) => obstacles.push(a)
-      blocks = obstacles
+      blocks = obstacles(out)
+      const block = blocks.add
       tick = out ? village(map, S.data.house, block) : indoor(map, zone, skin, block)
       if (out) exterior = { map, tick, blocks, skin }
     }
-    const radius = out ? 26 : 14
+    const radius = out ? 79 : 14
     Object.assign(sun.shadow.camera, {
       left: -radius,
       right: radius,
       top: radius,
       bottom: -radius,
-      far: 75,
+      far: out ? 293 : 75,
     })
     sun.shadow.camera.updateProjectionMatrix()
     renderer.shadowMap.needsUpdate = true
-    scene.fog = out ? new T.FogExp2(0xb4dff7, 0.0157) : null
+    scene.fog = out ? new T.FogExp2(0xb4dff7, 0.0073) : null
     sky.visible = out
     scene.background = new T.Color(out ? 0xbbddf4 : 0xfae1b3)
     const p = actor(id).root.position
     if (!same) {
-      if (!free(x ?? 0, z ?? 0) || !Number.isFinite(x + z)) {
+      if (out) {
+        x *= metres
+        z *= metres
+      }
+      if (!Number.isFinite(x + z) || !free(x, z)) {
         x = 0
-        z = out ? 10 : 3.3
+        z = out ? 10 * metres : 3.3
       }
       p.set(x, 0, z)
       for (const k in actors) if (k !== id) actors[k].root.visible = false
       yaw = 0
-      pitch = out ? 0.121 : 0.298
-      range = out ? 7.48 : 4.86
+      pitch = out ? 0.067 : 0.298
+      range = out ? 5.88 : 4.86
       obj().rotation.y = PI
       path = []
       target = ''
@@ -243,7 +216,7 @@ export async function createWorld(el) {
     if (!dest) return
     const p = obj().position
     portrait = false
-    path = route(p.x, p.z, dest[3], dest[4], free)
+    path = route(p.x, p.z, dest[3], dest[4], blocks, out)
     if (!path.length) return toast('前方有障碍，试试绕过去')
     target = key
     close()
@@ -252,6 +225,7 @@ export async function createWorld(el) {
   function use() {
     if (!target) return hudClick('map')
     path = []
+    if (outings.some((o) => o[0] === target)) return hudClick('outing', target)
     if (target === 'millExit') return change('village', 7.6, 1.28)
     if (target === 'gates') return S.open('water')
     if (target === 'grain') return S.open('flour')
@@ -281,6 +255,15 @@ export async function createWorld(el) {
   on(window, 'keydown', (e) => {
     if (!$('#overlay').hidden || e.repeat) return
     keys[e.code] = true
+    if (e.code === 'F3' || e.code === 'F4') {
+      e.preventDefault()
+      if (e.code === 'F3') debug.toggle()
+      else {
+        if (!debug.enabled) debug.toggle()
+        debug.rig()
+      }
+      return
+    }
     if (e.code === 'KeyE') use()
     if (e.code === 'KeyM') hudClick('map')
     if (e.code === 'Space') {
@@ -292,6 +275,7 @@ export async function createWorld(el) {
   on(window, 'blur', reset)
   on(document, 'visibilitychange', () => {
     reset()
+    debug.reset()
     if (document.hidden) transmit({ type: 'stop' })
     else api({ op: 'read' }, true).catch(() => {})
   })
@@ -300,7 +284,7 @@ export async function createWorld(el) {
       range = camera.aspect < 0.81 ? 2.81 : 1.61
       portrait = false
     }
-    range = clamp(range + delta, 1.35, 9)
+    range = clamp(range + delta, 1.35, out ? 16 : 9)
   }
   on(canvas, 'wheel', (e) => zoom(e.deltaY * 0.004))
   on(canvas, 'pointerdown', (e) => {
@@ -323,6 +307,7 @@ export async function createWorld(el) {
   on(canvas, 'lostpointercapture', (e) => delete pressed[e.pointerId])
   on(window, 'resize', resize)
   function controls(el) {
+    el.parentElement.append(debug.panel)
     function stick(e) {
       const b = el.getBoundingClientRect(),
         x = e.clientX - b.left - b.width / 2,
@@ -367,7 +352,14 @@ export async function createWorld(el) {
     let mx = dx * cos(yaw) + dz * sin(yaw),
       mz = dz * cos(yaw) - dx * sin(yaw)
     if (mx || mz) path = []
-    while (path.length && hypot(path[0][0] - p.x, path[0][1] - p.z) < 0.28) path.shift()
+    while (path.length && hypot(path[0][0] - p.x, path[0][1] - p.z) < 0.28) {
+      if (
+        path.length > 1 &&
+        (!blocks.clear(p.x, p.z, ...path[1]) || !free(p.x, path[1][1]) || !free(path[1][0], p.z))
+      )
+        break
+      path.shift()
+    }
     if (path.length) {
       mx = path[0][0] - p.x
       mz = path[0][1] - p.z
@@ -383,8 +375,13 @@ export async function createWorld(el) {
       pz = p.z
     let x = p.x + velocity.x * dt,
       z = p.z + velocity.y * dt
-    if (free(x, p.z)) p.x = x
-    if (free(p.x, z)) p.z = z
+    if (free(x, z) && blocks.clear(p.x, p.z, x, z)) {
+      p.x = x
+      p.z = z
+    } else {
+      if (free(x, p.z) && blocks.clear(p.x, p.z, x, p.z)) p.x = x
+      if (free(p.x, z) && blocks.clear(p.x, p.z, p.x, z)) p.z = z
+    }
     const sp = dt > 0 ? hypot(p.x - px, p.z - pz) / dt : 0,
       ease = 1 - Math.exp(-dt * 14)
     if (sp > 0.2) {
@@ -397,15 +394,15 @@ export async function createWorld(el) {
       jump = Math.max(0, jump + dt * (vy - 5 * dt))
       vy = jump ? vy - 10 * dt : 0
     }
-    p.y = out ? height(p.x, p.z) : 0
+    p.y = out ? surface(p.x, p.z) : 0
     actors[id].animate(clock, dt, sp, action, jump)
     if (now - last >= 95) {
       last = now
       transmit({
         type: 'pos',
         zone,
-        x: p.x,
-        z: p.z,
+        x: out ? p.x / metres : p.x,
+        z: out ? p.z / metres : p.z,
         angle: obj().rotation.y,
         run: sp > 4,
         emote: action,
@@ -415,13 +412,14 @@ export async function createWorld(el) {
       if (k === id) continue
       let r = S.party[k]
       const remote = r?.zone === zone
+      if (remote && out) r = { ...r, x: r.x * metres, z: r.z * metres }
       if (!remote) {
         if (!(out && !Object.keys(S.party).length && k === (id === 'iz' ? 'mq' : 'iz'))) {
           if (actors[k]) actors[k].root.visible = false
           continue
         }
         r = {
-          x: p.x + (p.x > 19 ? -0.81 : 0.81),
+          x: p.x + (p.x > 78 ? -0.81 : 0.81),
           z: p.z - 0.41 * (1 - closeup),
           angle: obj().rotation.y,
         }
@@ -441,9 +439,9 @@ export async function createWorld(el) {
       let angle = step > 0.4 && !remote ? atan2(r.x - v.x, r.z - v.z) : r.angle
       v.x += (r.x - v.x) * d
       v.z += (r.z - v.z) * d
-      v.y = out ? height(v.x, v.z) : 0
+      v.y = out ? surface(v.x, v.z) : 0
       a.root.rotation.y = blend(a.root.rotation.y, angle, ease)
-      a.animate(clock + 0.27, dt, step, r.emote || (!remote && action))
+      a.animate(clock + 0.27, dt, step, r.emote || (!remote && action), 0, remote ? 1 : -1)
     }
     closeup += ((portrait ? 1 : 0) - closeup) * (1 - Math.exp(-dt * 10))
     const companion = out && !Object.keys(S.party).length
@@ -466,12 +464,10 @@ export async function createWorld(el) {
     if (out)
       for (let t = 0.7; t < d; t += 0.16)
         if (
-          blocks.some(
-            ([x, z, w, h]) =>
-              h > 2 && abs(fx + cx * t - x) < w / 2 + 0.06 && abs(fz + cz * t - z) < h / 2 + 0.06,
-          )
+          blocks.blocked(fx + cx * t, fz + cz * t, true) ||
+          surface(fx + cx * t, fz + cz * t) > p.y + 1.21 + t * sin(pitch)
         ) {
-          cam = t
+          cam = Math.max(0.65, t - 0.21)
           break
         }
     const focus =
@@ -488,17 +484,24 @@ export async function createWorld(el) {
     // Hold a single sun-space depth texture for the static village. Actors
     // use projected contact shadows. Moving casters still work indoors.
     if (out) {
-      sun.position.set(18, 32, 14)
+      sun.position.set(72, 128, 56)
       sun.target.position.set(0, 0, 0)
     } else {
       sun.position.set(p.x + 9, 16, p.z + 7)
       sun.target.position.copy(p)
       renderer.shadowMap.needsUpdate = true
     }
-    tick(clock, water, dt, reduced, camera, renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate)
+    tick(
+      clock,
+      water,
+      dt,
+      reduced,
+      camera,
+      renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate ? 'shadow' : false,
+    )
     if (!path.length)
       target = placeList
-        .filter((a) => hypot(p.x - a[3], p.z - a[4]) < (out ? 2.04 : 1.6))
+        .filter((a) => hypot(p.x - a[3], p.z - a[4]) < (out ? 3.52 : 1.6))
         .sort((a, b) => hypot(p.x - a[3], p.z - a[4]) - hypot(p.x - b[3], p.z - b[4]))[0]?.[0]
     let prompt = $('#prompt'),
       text = target
@@ -506,13 +509,14 @@ export async function createWorld(el) {
         : '村庄地图'
     if (prompt && prompt.textContent !== text) prompt.textContent = text
     const dot = $('#marker'),
-      factor = (innerWidth < 790 || innerHeight < 530 ? 0.94 : 1.65) * (out ? 1 : 2.9)
+      factor = (innerWidth < 790 || innerHeight < 530 ? 0.94 : 1.65) * (out ? 1 / metres : 2.9)
+    const length = out ? Math.max(1, hypot(p.x, p.z) / 43) : 1
     if (dot)
       dot.style.transform =
         'translate(' +
-        p.x * factor +
+        (p.x * factor) / length +
         'px,' +
-        p.z * factor +
+        (p.z * factor) / length +
         'px) rotate(' +
         (PI - obj().rotation.y) +
         'rad)'
@@ -522,8 +526,11 @@ export async function createWorld(el) {
         Object.keys(S.party)
           .map((k) => roles[k])
           .join('、') || (!out ? '室内' : '伙伴随行')
-    if (!paused || ($('#overlay [data-a="g:count"]') && now % 200 < dt * 1000))
-      renderer.render(scene, camera)
+    if (!paused) debug.render(now, camera)
+    else {
+      if ($('#overlay [data-a="g:count"]') && now % 200 < dt * 1000) renderer.render(scene, camera)
+      debug.reset()
+    }
     if (!paused && dt > 0) {
       count++
       period += dt
@@ -552,6 +559,7 @@ export async function createWorld(el) {
   renderer.setAnimationLoop(frame)
   return {
     quality,
+    debug,
     go,
     change,
     use,
@@ -581,6 +589,7 @@ export async function createWorld(el) {
     },
     dispose() {
       ctrl.abort()
+      debug.dispose()
       transmit({ type: 'stop' })
       renderer.setAnimationLoop(null)
       discard(scene)

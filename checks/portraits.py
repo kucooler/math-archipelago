@@ -50,7 +50,7 @@ with sync_playwright() as p:
         ("bags", dict(frame="full", angle=3.14159)),
         ("profile", dict(angle=0.98)),
         ("sprint", dict(frame="full", speed=4.24, angle=1.25)),
-        ("wave", dict(activity="hi")),
+        ("wave", dict(frame="full", activity="hi")),
         ("sit", dict(frame="full", activity="sit", angle=0.64)),
         ("walk", dict(frame="full", speed=1.86, angle=2.44)),
     ]:

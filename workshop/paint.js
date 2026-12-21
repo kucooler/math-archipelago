@@ -430,23 +430,23 @@ function atlas() {
   }
 }
 function field() {
-  begin(1024)
-  g.scale(1024 / 48, 1024 / 48)
-  g.translate(24, 24)
+  begin(1536)
+  g.scale(1536 / 88, 1536 / 88)
+  g.translate(44, 44)
   g.fillStyle = '#97bd42'
-  g.fillRect(-24, -24, 48, 48)
-  for (let i = 0; i < 19700; i++)
+  g.fillRect(-44, -44, 88, 88)
+  for (let i = 0; i < 49100; i++)
     oval(
-      R() * 48 - 24,
-      R() * 48 - 24,
+      R() * 88 - 44,
+      R() * 88 - 44,
       R() ** 3 * 1.672 + 0.112,
       R() * 0.53 + 0.05,
       R() * PI,
       pick(['#c8dc602e', '#f6e56541', '#59843836', '#34773f36', '#6584392e']),
     )
-  for (let j = 0; j < 32000; j++) {
-    let x = R() * 48 - 24,
-      z = R() * 48 - 24
+  for (let j = 0; j < 63000; j++) {
+    let x = R() * 88 - 44,
+      z = R() * 88 - 44
     oval(
       x,
       z,
@@ -517,8 +517,8 @@ function field() {
   }
   for (let j = 0; j < 47354; j++)
     oval(
-      R() * 48 - 24,
-      R() * 48 - 24,
+      R() * 88 - 44,
+      R() * 88 - 44,
       R() * 0.089 + 0.014,
       0.017 + R() * 0.02,
       R() * 2,
@@ -560,7 +560,7 @@ function field() {
       occlusion(x, z, 0.255, 0.298, 0.32)
     }
     for (let i = 0; i < 240; i++) {
-      let x = random(-24, 24),
+      let x = random(-44, 44),
         z = 4 + 2.053 * s
       occlusion(x, z, 0.199 + R() * 0.363, 0.215 + R() * 0.44, 0.349)
     }

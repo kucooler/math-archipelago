@@ -103,12 +103,15 @@ export function kit() {
   return { box, ball, silk, rock, leaf, blade, cyl, line, finish }
 }
 export function discard(g) {
+  const skeletons = new Set()
   g.traverse((o) => {
+    if (o.isSkinnedMesh) skeletons.add(o.skeleton)
     if (!o.geometry?.userData.shared) o.geometry?.dispose()
     if (o.isInstancedMesh) o.dispose()
     if (!o.material?.map?.userData.shared) o.material?.map?.dispose()
     o.material?.dispose()
   })
+  for (const sk of skeletons) sk.dispose()
   g.removeFromParent()
 }
 export function rng(seed) {

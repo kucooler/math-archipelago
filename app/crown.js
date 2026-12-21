@@ -89,12 +89,12 @@ export function crownPrototype(time) {
     float gust=sin(time*1.63+.743*world.x+.67*world.z);
     world.x+=.052*gust*(.7+.34*position.y);
     world.y+=.022*sin(world.z*3.+time*2.16);
-    vec4 mv=viewMatrix*vec4(world,1.);
-    float d=length(instanceMatrix[3].xyz-cameraPosition);
+    vec4 mv=modelViewMatrix*vec4(world,1.);
+    float d=length(instanceMatrix[3].xyz-cameraPosition*.5);
     float light=dot(n,normalize(vec3(.63,.88,.38)))+.23*sin(1.3*instanceMatrix[3].x)+.118*position.y;
     light+=.19*warp.y+.27*clamp((world.y-6.)*.584,-1.,1.);
-    lightHaze=vec2(light,1.-exp(-.000174*mv.z*mv.z));
-    if(d<mix(2.6,6.4,smoothstep(3.9,7.,cameraPosition.y)))mv=vec4(0.,0.,1.,1.);
+    lightHaze=vec2(light,1.-exp(-.0000435*mv.z*mv.z));
+    if(d<mix(1.7,5.6,smoothstep(6.,14.,cameraPosition.y)))mv=vec4(0.,0.,1.,1.);
     gl_Position=projectionMatrix*mv;
    }`,
     fragmentShader: `

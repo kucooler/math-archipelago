@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { rng, group } from './mesh.js'
 import { paintMap } from './models.js'
-import { bridges } from './places.js'
+import { bridges, height } from './places.js'
 const { sin, cos, PI, abs, floor, min } = Math
 const tau = 2 * PI
 export function horizon(root, bunch) {
@@ -16,10 +16,10 @@ export function horizon(root, bunch) {
       for (let i = 0; i <= cols; i++) {
         const u = (tau * (i % cols)) / cols,
           v = j / 7
-        const r = 21 + layer * 14 + v * 18 + sin(u * 8 + layer) * 1.392
+        const r = 56 + layer * 12 + v * 18 + sin(u * 8 + layer) * 1.392
         const high =
-          6.35 +
-          layer * 3.783 +
+          11.35 +
+          layer * 5.963 +
           1.249 * sin(u * 6 + layer * 2.78) +
           0.711 * cos(u * 17 - layer) +
           0.324 * sin(u * 28 + layer * 5) +
@@ -45,6 +45,30 @@ export function horizon(root, bunch) {
         }
       }
   }
+  // Knit the square playable meadow to the circular hills. The small
+  // overlap is below the walkable surface, outside the player boundary.
+  const border = rng(733)
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i <= 88; i++) {
+      const edge = i - 44
+      const X = side % 2 ? edge : side === 0 ? -44 : 44
+      const Z = side % 2 === 0 ? edge : side === 1 ? -44 : 44
+      const base = Math.abs(Z - 4) < 2 ? -0.41 : height(X, Z)
+      const k = P.length / 3
+      for (let d = 0; d <= 3; d++) {
+        const m = [0.974, 1.033, 1.213, 1.67][d]
+        const a = border() * 1.93 + 1
+        P.push(X * m, base + [-0.74, -0.04, a, -1][d], Z * m)
+        color.set([0x548739, 0x89b63d, 0x729f39, 0x628443][d]).multiplyScalar(0.81 + 0.34 * border())
+        C.push(color.r, color.g, color.b)
+        if (i && d) I.push(k + d - 5, k + d - 1, k + d, k + d - 5, k + d, k + d - 4)
+      }
+      if (Math.abs(Z - 4) > 2.35) {
+        const h = 1.45 + border() * 2.26
+        bunch(1, X * 0.959, base - 0.19, Z * 0.959, h * 1.31, h, border() > 0.47 ? 0x68a332 : 0x55873f)
+      }
+    }
+  }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(P, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(C, 3))
@@ -68,7 +92,8 @@ export function horizon(root, bunch) {
    `,
       )
   }
-  root.add(new T.Mesh(g, mat))
+  const hills = new T.Mesh(g, mat)
+  root.add(hills)
   // Layered rounded cloud banks along the horizon. The sky and clouds follow
   // the camera while the four ridges have independent parallax.
   for (let j = 0; j < 36; j++) {
@@ -85,6 +110,7 @@ export function horizon(root, bunch) {
     if (j === 6) continue
     bunch(j % 2 ? 13 : 14, sin(a) * r, 10 + R() * 25, cos(a) * r, 27 + R() * 24, 24 + R() * 19)
   }
+  return hills
 }
 export function canopy(bunch, x, y, z, size, full, apples, A, R, crown) {
   const count = full ? 43 : 13
@@ -473,7 +499,7 @@ export function air(root, time) {
      vec2 scale;
      if(motion.x==0.){
        float h=a+time*.037;
-       p=vec3(55.*sin(h),b+.73*sin(2.*h+u*8.),-55.*cos(h));
+       p=vec3(63.*sin(h),b+.73*sin(2.*h+u*8.),-63.*cos(h));
        float flap=sin(3.4*time+u*34.)*.257*abs(position.x);
        p.y+=flap;
        c=vec3(1.,.989,.911);
@@ -489,7 +515,7 @@ export function air(root, time) {
        scale=vec2(.013,.016)*(.74+.56*sin(time*1.4+a));
      }
      vec4 view=modelViewMatrix*vec4(p,1.);
-     view.xy+=scale*position.xy;
+     view.xy+=1.69*scale*position.xy;
      gl_Position=projectionMatrix*view;
    }`,
     fragmentShader: 'varying vec3 c;void main(){gl_FragColor=vec4(c,1.);}',

@@ -1,9 +1,9 @@
 // Sampling contract shared with workshop/bounce.cpp. Twelve horizontal layers,
-// 80 cm apart, stored vertically. Clamp to texel centres to avoid layer bleed.
+// 1.6 m apart, stored vertically. Clamp to texel centres to avoid layer bleed.
 export const irradianceGLSL = `
 uniform sampler2D probes;
 vec3 probe(vec3 world){
-  vec2 uv=clamp(world.xz/48.+.5,vec2(.5/112.),vec2(1.-.5/112.));
+  vec2 uv=clamp(world.xz/88.+.5,vec2(.5/160.),vec2(1.-.5/160.));
   float h=clamp((world.y-.12)*1.25,0.,10.999);
   uv.y=(uv.y+floor(h))/12.;
   vec3 a=texture2D(probes,uv).rgb;

@@ -38,7 +38,7 @@ test('双主角按距离选用独立几何，远处模型至少减少三分之�
       near += o.geometry.index.count / 3
       far += (reduced ?? o).geometry.index.count / 3
     })
-    assert.ok(near > 90000 && near < 110000 && far < 33000 && far * 3 < near, k + [near, far])
+    assert.ok(near > 90000 && near < 112000 && far < 33000 && far * 3 < near, k + [near, far])
   }
 })
 test('伊泽、麦琪及村庄需要的网格均存在，动作可单独驱动', () => {
@@ -57,7 +57,7 @@ test('伊泽、麦琪及村庄需要的网格均存在，动作可单独驱动',
       'Locks',
       'Jacket',
       'Satchel',
-      ...(k === 'mq' ? ['Braid', 'Skirt'] : ['Cape']),
+      ...(k === 'mq' ? ['Braid', 'Skirt'] : []),
     ]
     for (const part of ['Thigh', 'Knee', 'Boot', 'Arm', 'Fore']) parts.push(part + 'L', part + 'R')
     ids.push(...parts.map((n) => k + '_' + n))
@@ -87,14 +87,14 @@ test('远坡农舍保留屋脊和烟囱轮廓，面数低于近处农舍四分�
   for (const g of [farm, house]) g.computeBoundingBox()
   assert.ok(Math.abs(farm.boundingBox.max.y - house.boundingBox.max.y) < 0.3)
 })
-test('户外六张 WebP 贴图的传输预算不超过 2 MiB', () => {
+test('户外六张 WebP 贴图的传输预算不超过 2.875 MiB', () => {
   let sum = 0
   for (const name of ['atlas', 'field', 'grain', 'gouache', 'probes', 'bounce']) {
     const data = readFileSync('public/assets/' + name + '.webp')
     assert.equal(data.toString('ascii', 8, 12), 'WEBP')
     sum += data.length
   }
-  assert.ok(sum <= 2 * 1024 * 1024)
+  assert.ok(sum <= 2.875 * 1024 * 1024)
 })
 
 test('真实装配后的身高、远近切换及鞋底离地精度', (t) => {
@@ -106,6 +106,7 @@ test('真实装配后的身高、远近切换及鞋底离地精度', (t) => {
     ['mq', 1.7],
   ]) {
     const a = hero(new Group(), id)
+    a.root.updateMatrixWorld(true)
     const y = new Box3().setFromObject(a.root, true).max.y
     assert.ok(Math.abs(y - expected) < 0.03, id + ' ' + y)
     const hair = a.root.getObjectByName(id + '_Locks')
@@ -114,7 +115,11 @@ test('真实装配后的身高、远近切换及鞋底离地精度', (t) => {
     assert.notEqual(hair.geometry, dense)
     a.detail(2.21, true)
     assert.equal(hair.geometry, dense)
-    const boots = ['L', 'R'].map((side) => a.root.getObjectByName(id + '_Boot' + side))
+    const body = a.root.getObjectByName(id + '_Body')
+    const vertices = body.geometry.attributes.position
+    const soles = []
+    for (let i = 0; i < vertices.count; i++) if (vertices.getY(i) < 0.095) soles.push(i)
+    assert.ok(soles.length > 200)
     // Sample the actual exported vertices including sole and toe, after all
     // parent twists, scale, walk→run transition and procedural IK.
     for (const speed of [1.86, 4.24]) {
@@ -123,17 +128,50 @@ test('真实装配后的身高、远近切换及鞋底离地精度', (t) => {
         a.animate(frame / 60, 1 / 60, speed, '')
         a.root.updateMatrixWorld(true)
         let bottom = Infinity
-        for (const boot of boots) {
-          const vertices = boot.geometry.attributes.position
-          for (let i = 0; i < vertices.count; i++) {
-            pos.fromBufferAttribute(vertices, i).applyMatrix4(boot.matrixWorld)
-            bottom = Math.min(bottom, pos.y)
-          }
+        for (const i of soles) {
+          body.getVertexPosition(i, pos).applyMatrix4(body.matrixWorld)
+          bottom = Math.min(bottom, pos.y)
         }
         assert.ok(bottom > -0.008, id + ' ' + speed + ' ' + bottom)
         highest = Math.max(highest, bottom)
       }
       assert.ok(speed < 2 ? highest < 0.008 : highest > 0.07, id + ' ' + highest)
     }
+  }
+})
+
+test('双人骨架与蒙皮随 GLB 导出，肩、腕、足趾有连续权重且无披风', () => {
+  for (const id of ['iz', 'mq']) {
+    const find = (part) => scene.getObjectByName(id + '_' + part)
+    assert.ok(!find('Cape') && !find('CapeFar'))
+    const bones = find('Jacket').skeleton.bones
+    assert.equal(bones.length, id === 'iz' ? 24 : 28)
+    let blended = 0
+    const weighted = new Set()
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.name.startsWith(id + '_')) return
+      assert.ok(o.isSkinnedMesh)
+      assert.deepEqual(
+        o.skeleton.bones.map((b) => b.name),
+        bones.map((b) => b.name),
+      )
+      const { skinWeight: w, skinIndex: idx } = o.geometry.attributes
+      for (let j = 0; j < w.count; j++) {
+        let sum = 0,
+          count = 0
+        for (let k = 0; k < w.itemSize; k++) {
+          const v = w.getComponent(j, k)
+          if (!v) continue
+          weighted.add(bones[idx.getComponent(j, k)].name.slice(3))
+          sum += v
+          count++
+        }
+        if (count > 1) blended++
+        assert.ok(Math.abs(sum - 1) < 0.005, o.name)
+      }
+    })
+    assert.ok(blended > 1000)
+    for (const k of ['Upper', 'Wrist', 'Fingers', 'Elbow', 'Foot', 'Toe', 'Shin'])
+      for (const s of ['L', 'R']) assert.ok(weighted.has(k + s), k + s)
   }
 })

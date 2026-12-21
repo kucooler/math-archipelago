@@ -16,6 +16,8 @@ registerGeometry(
 const map = new T.Group()
 const tick = village(map, { beds: [], lamps: false }, () => {})
 tick(0, 5, 0, false, new T.PerspectiveCamera(), true)
+// Light field coordinates match the map grid, prior to the metres transform.
+map.scale.setScalar(1)
 map.updateMatrixWorld()
 const records = [],
   p = new T.Vector3(),
@@ -28,7 +30,7 @@ map.traverse((o) => {
     pAttr = g.attributes.position,
     paint = g.attributes.color
   // Only opaque static surfaces. Omit water, sky, particles and the moving wheel.
-  if (o.name === 'Wheel' || (!o.material.isMeshLambertMaterial && !canopy)) return
+  if (['Wheel', 'Sails'].includes(o.name) || (!o.material.isMeshLambertMaterial && !canopy)) return
   const ground = !paint && !canopy
   for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
     if (o.isInstancedMesh) {

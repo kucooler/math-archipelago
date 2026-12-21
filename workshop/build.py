@@ -10,6 +10,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "workshop"))
 from sculpt import *
 from travellers import traveller
+from armature import skin
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for i, key in enumerate(("iz", "mq")):
@@ -29,6 +30,7 @@ for i, key in enumerate(("iz", "mq")):
             o.location.z += 1.744
         if o.name.endswith(("Blink", "Laugh")):
             o.hide_set(True)
+    skin(key, -0.61 + 1.24 * i)
 from buildings import town
 
 town()
@@ -51,7 +53,8 @@ m.node_tree.links.new(
     vc.outputs[0], m.node_tree.nodes["Principled BSDF"].inputs["Base Color"]
 )
 for o in bpy.context.scene.objects:
-    o.data.materials.append(m)
+    if o.type == "MESH":
+        o.data.materials.append(m)
 bpy.ops.wm.save_as_mainfile(
     filepath=str(root / "workshop" / "Creekwind.blend"), compress=True
 )

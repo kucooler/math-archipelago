@@ -9,7 +9,7 @@ export function local(t = Date.now()) {
 export const date = (t) => local(t).slice(0, 10),
   clock = (t) => local(t).slice(11)
 export const shops = [
-  ['coat', '落日斗篷', 8, 'shirt'],
+  ['coat', '落日新装', 8, 'shirt'],
   ['hat', '麦田草帽', 10, 'hat'],
   ['wings', '萤光蝶翼', 18, 'feather'],
   ['lantern', '庭院花灯', 16, 'lamp'],

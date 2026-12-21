@@ -1,12 +1,13 @@
+import { uplands } from './uplands.js'
 import { crownPrototype } from './crown.js'
 import * as T from 'three'
 import { kit, group, rng, discard } from './mesh.js'
-import { height, bridges } from './places.js'
+import { height, bridges, metres } from './places.js'
 import { colors, ids } from '../shared/core.js'
 import { shape } from './models.js'
 import { pasture, stream, timber } from './summer.js'
 import { trail } from './trails.js'
-import { meadow, villageBatches } from './batches.js'
+import { meadow, villageBatches, staticCells } from './batches.js'
 import { air, breeze, canopy, cottages, horizon, verge } from './valley.js'
 
 const wood = 0x86472b,
@@ -22,6 +23,7 @@ const PI = Math.PI,
   { sin, cos } = Math
 const tau = PI * 2
 export function village(root, house, block) {
+  root.scale.setScalar(metres)
   const R = rng(8149),
     pick = (a) => a[Math.floor(R() * a.length)]
   const A = kit(),
@@ -44,18 +46,18 @@ export function village(root, house, block) {
   pasture(root)
   const water = stream(root),
     { bunch, finish, time, detail } = meadow(root)
-  horizon(root, bunch)
+  const ridges = staticCells(horizon(root, bunch), 16)
   const rotor = breeze(root, A),
     particles = air(root, time)
   cottages(bunch, A, -6.676, 7.126, 1, 0.41, true)
   cottages(bunch, A, 9.56, -2.706, 1.112, -0.068, false)
   verge(bunch, A)
   put('Home', -6.676, 0, 7.126, 1, 0.41)
-  block(-6.78, 7.15, 6.348, 4.746)
+  block(-6.78, 7.15, 6.348, 4.746, 0.41)
   put('Home', 9.56, 0, -2.706, 1.112, -0.068)
-  block(9.53, -2.74, 7.02, 5.52)
+  block(9.53, -2.74, 7.02, 5.52, -0.068)
   put('Cottage', 14.47, 0, -2.94, 0.736, -0.46)
-  block(14.47, -2.94, 4.89, 3.93)
+  block(14.47, -2.94, 4.89, 3.93, -0.46)
   for (const [x, z, s, a] of [
     [-17, 0.038, 0.746, 1.44],
     [-16, 14, 0.921, 2.56],
@@ -68,13 +70,19 @@ export function village(root, house, block) {
     [8, 21, 0.69, PI],
   ]) {
     put('Cottage', x, height(x, z) - 0.21, z, s, a, false)
-    block(x, z, 5.96 * s, 4.43 * s)
+    block(x, z, 5.96 * s, 4.43 * s, a)
   }
   for (let i = 0; i < 8; i++) {
     let x = -23 + i * 6.4 + R() * 1.348
     const z = -25 - R() * 1.9
-    put('HillFarm', x, 2.42, z, 0.328 + R() * 0.245, R() * 0.9 - 0.43, false)
+    const scale = 0.607 + R() * 0.21
+    if (trail(x, z) > 2.3 && Math.abs(x + 17) > 4) {
+      const yaw = R() * 0.9 - 0.43
+      put('HillFarm', x, 2.88, z, scale, yaw, false)
+      block(x, z, scale * 6, scale * 4.55, yaw)
+    }
   }
+  const hills = uplands(root, bunch, batches, mat, block)
   const wheel = put('Wheel', 10.51, 1.917, 1.24, 1, 0, false)
   block(10.51, 1.04, 4.047, 1.579)
   box(wood, 10.52, 3.993, 0.309, 0.181, 0.085, 2.76)
@@ -89,9 +97,9 @@ export function village(root, house, block) {
     block(s * 4.736, 12.386, 6.371, 0.255)
   }
   put('Market', -3.31, 0, -5.82, 1, 0.116)
-  block(-3.31, -5.82, 3.34, 1.887)
+  block(-3.31, -5.82, 3.34, 1.887, 0.116)
   put('Fruit', 3.744, 0, -6.044, 1, -0.25)
-  block(3.744, -6.044, 3.39, 1.98)
+  block(3.744, -6.044, 3.39, 1.98, -0.25)
   const crownAsset = crownPrototype(time)
   function crown(x, y, z, r, angle) {
     batches.place('Crown', x, y, z, r, angle, crownAsset)
@@ -275,28 +283,35 @@ export function village(root, house, block) {
   for (let i = 0; i < 46; i++) {
     let x = R() * 45 - 22,
       z = R() > 0.5 ? -19 : 19
-    bunch(1, x, height(x, z) - 0.167, z, 2.72, 1.65, 0x74a734)
+    if (trail(x, z) > 0.63) bunch(1, x, height(x, z) - 0.167, z, 2.72, 1.65, 0x74a734)
   }
   for (let i = 0; i < 39; i++) {
     const a = (tau * i) / 39
     bunch(i % 4 === 0 ? 4 : 10, 0.273 + 1.5 * sin(a), 0.045, -12.72 + 1.521 * cos(a), 0.914, 0.693)
   }
-  A.finish(root, true, mat)
+  const details = staticCells(A.finish(root, true, mat), 5)
   finish()
   batches.finish()
   let lastBake, lastQuality
   const vp = new T.Matrix4(),
-    lastVP = new T.Matrix4()
+    lastVP = new T.Matrix4(),
+    gridPosition = new T.Vector3()
   function animate(t, flow = 5, dt, reduced, camera, bake = false) {
     camera.updateMatrixWorld()
-    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    root.updateWorldMatrix(true, false)
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld)
     if (bake !== lastBake || reduced !== lastQuality || !vp.equals(lastVP)) {
       if (reduced !== lastQuality) crownAsset.quality(reduced)
-      detail(reduced, camera, batches.update(vp, bake))
+      gridPosition.copy(camera.position).divideScalar(metres)
+      const frustum = batches.update(vp, bake, gridPosition)
+      details(frustum, bake)
+      ridges(frustum, bake === true)
+      detail(reduced, gridPosition, frustum)
       lastVP.copy(vp)
       lastQuality = reduced
       lastBake = bake
     }
+    hills(t)
     rotor(t)
     particles(flow)
     wheel.rotation.z += flow * 0.12 * dt

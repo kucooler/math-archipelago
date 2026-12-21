@@ -2,9 +2,11 @@
 import { MeshoptDecoder } from 'meshoptimizer/meshopt_decoder_reference.js'
 import { irradianceGLSL } from './irradiance.js'
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-const library = new Map(),
+const rigs = new Map(),
+  library = new Map(),
   textures = new Map()
 export const paintMap = (key) => textures.get(key)
 const maps = ['atlas', 'grain', 'field', 'bounce', 'probes', 'gouache']
@@ -48,6 +50,7 @@ export function shape(name) {
 export function disposeSummer() {
   for (const g of library.values()) g.dispose()
   library.clear()
+  rigs.clear()
   for (const tex of textures.values()) tex.dispose()
   textures.clear()
 }
@@ -62,7 +65,7 @@ export function painted(part, dye = false) {
       outside: { value: 0 },
       lid: { value: 0 },
       gust: { value: new T.Vector2() },
-      ...(part === 'Cape' ? { elbows: { value: new T.Vector2() } } : {}),
+
       drape: { value: new T.Vector2() },
       ink: { value: isFace ? 0 : isHair ? 1 : 2 },
       dye: { value: dye ? 1 : 0 },
@@ -74,12 +77,13 @@ export function painted(part, dye = false) {
     varying vec3 n;
     varying vec3 eye;
     uniform vec2 drape;
-    uniform vec2 elbows;
+    #include <skinning_pars_vertex>
     uniform vec2 gust;
     uniform float lid;
     varying vec3 local;
     void main(){
      vec3 p=position;
+     ${isHair || isFace ? 'p.y-=1.744;' : ''}
      local=p;
      ${
        part === 'Eyes'
@@ -125,7 +129,7 @@ export function painted(part, dye = false) {
          : ''
      }
      ${
-       part === 'Cape' || part === 'Skirt'
+       part === 'Skirt'
          ? `
        float fabric=smoothstep(.06,.492,1.329-p.y);
        float ripple=sin(p.x*16.+p.z*9.+gust.x);
@@ -133,23 +137,17 @@ export function painted(part, dye = false) {
        p.z+=fabric*gust.y*.74*cos(p.x*21.+gust.x);`
          : ''
      }
-     ${
-       part === 'Cape'
-         ? `
-       float shoulders=smoothstep(.196,.328,abs(p.x))*(1.-smoothstep(1.405,1.49,p.y));
-       p.x+=sign(p.x)*(.026+drape.x*.104)*shoulders;
-       p.z-=smoothstep(.01,.146,p.z)*shoulders*drape.y*.128;
-       float sleeve=p.x<0.?elbows.x:elbows.y;
-       float fold=smoothstep(.052,.243,1.422-p.y)*smoothstep(.743,1.046,p.y);
-       float panel=smoothstep(.073,.273,abs(p.x))*(1.-smoothstep(-.123,.119,p.z));
-       p.z-=sleeve*fold*panel*.114;
-       p.x+=sign(p.x)*sleeve*fold*panel*.041;`
-         : ''
-     }
+     ${isHair || isFace ? 'p.y+=1.744;' : ''}
+     vec3 transformed=p;
+     vec3 objectNormal=normal;
+     #include <skinbase_vertex>
+     #include <skinnormal_vertex>
+     #include <skinning_vertex>
+     p=transformed;
      vec4 mv=modelViewMatrix*vec4(p,1.);
      vec3 world=(modelMatrix*vec4(p,1.)).xyz;
-     ambient=outside>.5 ? clamp(.456+.587*probe(world),.536,1.196):vec3(1.);
-     n=normalMatrix*normal;
+     ambient=outside>.5 ? clamp(.456+.587*probe(world*.5),.536,1.196):vec3(1.);
+     n=normalMatrix*objectNormal;
      eye=-mv.xyz;
      pigment=color.rgb;
      gl_Position=projectionMatrix*mv;
@@ -209,8 +207,9 @@ export function contact(parent, radius = 0.37, strength = 0.45) {
  varying vec2 loc, footprint;
  uniform bool outdoors;
  float ground(float z){
-    if(z>2.&&z<6.)return .34*sin((z-2.)*.7854);
-    return min(2.9,pow(max(-z-12.,0.),1.5)*.08);
+    z*=.5;
+    if(z>2.&&z<6.)return .68*sin((z-2.)*.7854);
+    return 2.*min(2.9,pow(max(-z-12.,0.),1.5)*.08);
  }
  void main(){
    loc=uv*2.-1.;footprint=vec2(0.);
@@ -252,11 +251,66 @@ export function contact(parent, radius = 0.37, strength = 0.45) {
 
 // The offline light baker assembles the same transforms without a browser.
 export function registerGeometry(scene) {
+  scene.updateMatrixWorld(true)
   scene.traverse((node) => {
+    if (node.isSkinnedMesh) {
+      const key = node.name.slice(0, 3)
+      if (!rigs.has(key)) {
+        const bones = node.skeleton.bones
+        rigs.set(
+          key,
+          bones.map((b) => ({
+            name: b.name.slice(3),
+            parent: bones.indexOf(b.parent),
+            rest: b.getWorldPosition(new T.Vector3()),
+          })),
+        )
+      }
+    }
     if (!node.isMesh) return
     const geometry = node.geometry
     geometry.userData.shared = true
     library.set(node.name, geometry)
     node.material.dispose()
   })
+  // Body, trousers, hands and boots share one skeleton and pigment shader.
+  // Merge once per tier, keeping face, hair and flapping cloth independent.
+  for (const key of rigs.keys())
+    for (const suffix of ['', 'Far']) {
+      const names = [
+        'Jacket',
+        ...['L', 'R'].flatMap((s) => ['Arm', 'Fore', 'Thigh', 'Knee', 'Boot'].map((n) => n + s)),
+      ]
+      const ids = names.map((n) => key + n + suffix)
+      const geometry = mergeGeometries(ids.map(shape))
+      geometry.userData.shared = true
+      library.set(key + 'Body' + suffix, geometry)
+      for (const id of ids) {
+        library.get(id).dispose()
+        library.delete(id)
+      }
+    }
+}
+
+// Bake Blender bone axes into a common Y-up rest basis. Skin joint indices,
+// hierarchy, pivot positions and vertex weights come from the exported GLB.
+export function bindRig(root, key) {
+  const layout = rigs.get(key)
+  const joints = {},
+    bones = layout.map((j) => {
+      const b = new T.Bone()
+      b.name = j.name
+      b.position.copy(j.rest)
+      joints[j.name] = b
+      return b
+    })
+  layout.forEach(({ parent }, i) => {
+    if (parent < 0) root.add(bones[i])
+    else {
+      bones[i].position.sub(layout[parent].rest)
+      bones[parent].add(bones[i])
+    }
+  })
+  const inverses = layout.map(({ rest }) => new T.Matrix4().makeTranslation(-rest.x, -rest.y, -rest.z))
+  return { joints, skeleton: new T.Skeleton(bones, inverses) }
 }

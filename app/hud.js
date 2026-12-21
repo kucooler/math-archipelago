@@ -1,7 +1,7 @@
 import { session as S } from './store.js'
 import { btn, $, icon, modal, close, avatar, card, toast } from './ui.js'
 import { roles, adult } from '../shared/core.js'
-import { locations } from './places.js'
+import { locations, outings } from './places.js'
 const tool = (a, i, t) =>
   '<button class="orb" aria-label="' +
   t +
@@ -63,6 +63,7 @@ function illustratedMap(g) {
   return (
     '<div class="villageGuide">' +
     g.places
+      .slice(0, spots.length)
       .map(
         ([key, t, i], j) =>
           '<button data-a="h:walk" class="landmark" data-id="' +
@@ -94,9 +95,25 @@ export function hudClick(a, el) {
       'Map',
       card(
         '<p>轻点地点，沿小路自动前往。到达后点屏幕下方的地点名互动。</p>' +
-          (g.zone === 'village' ? illustratedMap(g) : links(g.places)),
+          (g.zone === 'village'
+            ? illustratedMap(g) + '<h3 class="spaced">郊野步道</h3>' + links(outings)
+            : links(g.places)),
         'soft',
       ) + (g.zone !== 'village' ? card('<h3>出门到村里</h3>' + links(locations('village'))) : ''),
+    )
+  }
+  if (a === 'outing') {
+    const [, title, symbol] = outings.find((o) => o[0] === el)
+    const activity = {
+      windhill: '找一片带红条纹的风帆，观察它转过四分之一圈，再想一想，四片风帆一起转过了多少度？',
+      cedars: '从石拱下仰望，找出最顶端的楔形石。猜猜拱顶的重量会怎样传到两侧石柱上。',
+      wildflowers: '站在小路边找两种不同的花。转动视角，看看从低处和高处看，哪种颜色更显眼。',
+    }[el]
+    return modal(
+      title,
+      symbol,
+      card('<h3>一起观察</h3><p>' + activity + '</p>') +
+        btn('close', '继续探索', 'Compass', 'gold block'),
     )
   }
   if (a === 'walk') return g.go(el.dataset.id)

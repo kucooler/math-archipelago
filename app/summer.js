@@ -23,7 +23,7 @@ export function timber(bark = false) {
     #ifdef USE_INSTANCING
       wp=instanceMatrix*wp;
     #endif
-    locationWS=(modelMatrix*wp).xyz;
+    locationWS=(modelMatrix*wp).xyz*.5;
     localP=position;
     vec3 dir=inverseTransformDirection(transformedNormal,viewMatrix);
     lighting=probe(locationWS+dir*.244);
@@ -95,8 +95,15 @@ export function summerSky() {
   const shader = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    vertexShader:
-      'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    // Pin the sky to the far plane so that the dome never cuts a cloud
+    // or a distant ridge in half when looking across the full valley.
+    vertexShader: `
+      varying vec3 p;
+      void main(){
+        p=position;
+        vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=clip.xyww;
+      }`,
     fragmentShader: `varying vec3 p;
    void main(){
     vec3 d=normalize(p);
@@ -107,7 +114,7 @@ export function summerSky() {
     gl_FragColor=vec4(sky,1.);
    }`,
   })
-  const sky = new T.Mesh(new T.SphereGeometry(117, 24, 12), shader)
+  const sky = new T.Mesh(new T.SphereGeometry(188, 24, 12), shader)
   sky.renderOrder = 5
   return sky
 }
@@ -118,7 +125,7 @@ export function stream(root) {
     uniforms: { ripple: { value: paintMap('grain') }, t: time, flow: speed },
     vertexShader: `
  varying vec3 loc;varying vec2 v;
- void main(){v=uv;vec4 p=modelMatrix*vec4(position,1.);loc=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ void main(){v=uv;vec4 p=modelMatrix*vec4(position,1.);loc=p.xyz*.5;gl_Position=projectionMatrix*viewMatrix*p;}`,
     fragmentShader: `
  varying vec3 loc;varying vec2 v;
  uniform sampler2D ripple;
@@ -214,7 +221,7 @@ export function pasture(root) {
         '#include <map_fragment>',
         `
    #include <map_fragment>
-   vec2 p=vMapUv*48.;
+   vec2 p=vMapUv*88.;
    vec3 flecks=texture2D(grain,p*.61).rgb;
    vec3 underpaint=diffuseColor.rgb;
    vec2 warp=texture2D(grain,p*.085).rb-.5;
@@ -234,14 +241,14 @@ export function pasture(root) {
   const P = [],
     uv = [],
     idx = [],
-    n = 97
+    n = 177
   for (const rows of [
-    [-24, -23, -22, -21, -20, -19, -18, -17, -16, -15, -14, -13, -12, -6, 1.24, 1.67, 2],
-    [6, 6.33, 6.76, 13, 24],
+    [-44, -24, -23, -22, -21, -20, -19, -18, -17, -16, -15, -14, -13, -12, -6, 1.24, 1.67, 2],
+    [6, 6.33, 6.76, 13, 24, 44],
   ]) {
     for (let j = 0; j < rows.length; j++)
       for (let i = 0; i < n; i++) {
-        let x = i * 0.5 - 24,
+        let x = i * 0.5 - 44,
           z = rows[j],
           y = height(x, z)
         const k = P.length / 3
@@ -251,7 +258,7 @@ export function pasture(root) {
           y = (-0.166 + 0.047 * Math.sin(x * 1.75)) * bank
         }
         P.push(x, y, z)
-        uv.push(0.5 + x / 48, 0.5 - z / 48)
+        uv.push(0.5 + x / 88, 0.5 - z / 88)
         if (i && j) idx.push(k - n - 1, k - 1, k, k - n - 1, k, k - n)
       }
   }

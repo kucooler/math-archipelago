@@ -717,84 +717,6 @@ def dress(c, girl):
         sph(wheat, hem(a, 0.874, 0.004), (0.009, 0.009, 0.009), 5, 3)
 
 
-def cape(c):
-    piece("Cape")
-
-    def cloak(t, v, d=0):
-        a = t * 2.47
-        opening = 1 - abs(t)
-        f = sin(a * 7 + 0.4 * v) + sin(a * 11 + 0.36) * 0.33
-        x = (0.294 + 0.182 * v**0.58 + 0.02 * f * v) * sin(a)
-        y = 1.43 - v * (0.65 - 0.273 * abs(t) ** 2) + 0.024 * f * v
-        z = -(0.164 + 0.148 * v + 0.034 * f * v) * cos(a) - 0.092 * v * opening
-        return (x + d * sin(a), y, z - d * cos(a))
-
-    grid(
-        98,
-        20,
-        lambda u, v: (
-            cloak(u * 2 - 1, v),
-            tint(
-                c,
-                0.84
-                + 0.135 * sin(u * 34 + 0.4 * v)
-                + 0.16 * v
-                + 0.072 * sin(u * 55 + v),
-            ),
-        ),
-        reverse=False,
-    )
-    for a, b, col in [
-        (0.959, 1, 0x103F4B),
-        (0.936, 0.959, wheat),
-        (0.904, 0.911, gold),
-    ]:
-        grid(98, 1, lambda u, v: (cloak(u * 2 - 1, mix(a, b, v), 0.003), col))
-    for s in S:
-        tube(wheat, [cloak(s, i / 11, 0.003) for i in range(12)], 0.005, 5)
-    for j in range(16):
-        t = j / 8 - 0.94
-        for s in S:
-
-            def leaf(u, v):
-                return cloak(
-                    t + s * 0.034 * v + 0.033 * (u - 0.5) * sin(pi * v),
-                    0.897 - 0.084 * v,
-                    0.006,
-                ), wheat
-
-            grid(2, 5, leaf, reverse=True)
-
-    # Neck mantle, layered over the shoulders and gathered towards the clasp.
-    def mantle(u, v):
-        a = (u - 0.5) * tau
-        r = mix(0.142, 0.389, v)
-        y = (
-            1.51
-            - 0.151 * v**2.56
-            + 0.008 * sin(a * 6) * v
-            - 0.137 * max(0, cos(a)) ** 4 * (1 - 0.602 * v)
-        )
-        z = (0.121 + 0.109 * v + 0.021 * sin(v * pi)) * cos(a)
-        return (r * sin(a), y, z), tint(c, 1.15 - 0.19 * v)
-
-    grid(76, 10, mantle, True)
-    tube(gold, [mantle(i / 38, 1)[0] for i in range(39)], 0.006, 5)
-
-    # Draped hood with rolled edge.
-    def hood(u, v):
-        a = (u - 0.5) * 3.7
-        r = 0.202 + v * 0.077 + 0.018 * sin(4 * a)
-        return (
-            (r + 0.022) * sin(a),
-            1.538 - 0.162 * v - 0.097 * v * cos(a),
-            -0.027 - r * cos(a) * 0.92,
-        ), tint(c, 1.17 - 0.24 * v)
-
-    grid(65, 9, hood)
-    tube(tint(c, 1.3), [hood(j / 32, 1)[0] for j in range(33)], 0.013, 6)
-
-
 def body(girl, c):
     piece("Jacket")
     loft(
@@ -935,6 +857,38 @@ def body(girl, c):
         box(gold, (0.096, 1.264, 0.199), (0.081, 0.064, 0.02), (0, 0, -0.47))
         box(tea, (0.096, 1.264, 0.21), (0.059, 0.044, 0.015), (0, 0, -0.47))
     else:
+        # Tailored open waistcoat with swept edges, hem binding and back yoke.
+        def vest(u, v, offset=0):
+            a = (0.624 - 0.136 * v) + u * (tau - 2 * (0.624 - 0.136 * v))
+            r = (
+                0.222
+                - 0.035 * sin(v * pi)
+                + 0.027 * v
+                + 0.003 * sin(a * 16 + v * 4)
+                + offset
+            )
+            depth = 0.159 + 0.022 * v + 0.007 * sin(v * pi) + offset
+            return (
+                r * sin(a),
+                0.934
+                + 0.463 * v
+                + 0.028 * cos(2 * a) * v
+                - 0.013 * cos(3 * a) * (1 - v),
+                depth * cos(a),
+            )
+
+        grid(
+            68,
+            24,
+            lambda u, v: (
+                vest(u, v),
+                tint(c, 0.81 + 0.276 * v + 0.072 * cos(u * 81 + 4 * v)),
+            ),
+        )
+        for u in [0, 1]:
+            tube(gold, [vest(u, j / 22, 0.003) for j in range(23)], 0.0046, 7)
+        for y0 in [0.034, 0.086, 0.951]:
+            tube(wheat, [vest(j / 76, y0, 0.003) for j in range(77)], 0.0038, 6)
         for s in S:
             stroke(
                 c,
@@ -963,7 +917,7 @@ def body(girl, c):
                     (s * 0.155, 0.942, 0.126),
                     (s * 0.215, 1.35, 0.145),
                     (s * 0.189, 1.493, 0.022),
-                    (s * 0.152, 1.34, -0.17),
+                    (s * 0.142, 1.34, -0.202),
                 ],
                 0.031,
                 8,
@@ -972,10 +926,10 @@ def body(girl, c):
             )
             stroke(
                 0x7F5432,
-                [(s * 0.219, 1.43, 0.049), (s * 0.079, 1.308, 0.227), (0, 1.32, 0.188)],
+                [(s * 0.219, 1.43, 0.049), (s * 0.079, 1.308, 0.184), (0, 1.32, 0.167)],
                 0.014,
             )
-        rosette((-0.114, 1.352, 0.227), 0.063)
+        rosette((-0.111, 1.329, 0.185), 0.048)
         for s in S:
             stroke(
                 gold,
@@ -1033,10 +987,8 @@ def body(girl, c):
         tube(0xD99748, [collar(i / 46, 1)[0] for i in range(47)], 0.0033, 5)
     if girl:
         dress(c, girl)
-    else:
-        cape(c)
     piece("Satchel")
-    x, y, z = (-0.228, 0.912, -0.176) if girl else (0.008, 1.118, -0.389)
+    x, y, z = (-0.228, 0.912, -0.176) if girl else (0, 1.161, -0.214)
     w = 0.288 if girl else 0.342
     h = 0.24 if girl else 0.316
     box(0x633626, (x, y, z), (w, h, 0.129), chamfer=0.04)
@@ -1118,11 +1070,11 @@ def limbs(girl, c):
         loft(
             skin,
             [
-                (0.45, 0.061, 0.063, 0, x),
-                (0.508, 0.069, 0.064, 0.003, x),
+                (0.532, 0.063, 0.064, 0, x),
+                (0.573, 0.073, 0.075, 0.003, x),
                 (0.671, 0.081, 0.085, 0, x),
             ],
-            14,
+            28,
         )
         if girl:
             loft(
@@ -1132,7 +1084,7 @@ def limbs(girl, c):
                     (0.785, 0.074, 0.093, 0, x),
                     (0.914, 0.069, 0.082, 0, x),
                 ],
-                14,
+                28,
             )
         if not girl:
             loft(
@@ -1145,7 +1097,7 @@ def limbs(girl, c):
                     (0.89, 0.116, 0.14, 0, x),
                     (0.962, 0.102, 0.129, 0, x),
                 ],
-                19,
+                38,
                 lambda a, v, i: (
                     1 + 0.026 * sin(7 * a + v),
                     0,
@@ -1156,15 +1108,23 @@ def limbs(girl, c):
                 0x7D5542, [(0.535, 0.106, 0.113, 0, x), (0.596, 0.111, 0.119, 0, x)], 17
             )
         piece("Knee" + name)
-        sph(skin, (x, 0.465, 0), (0.065, 0.065, 0.067), 18, 10)
+        # Continuous skin over the kneecap with extra rings for the two-joint blend.
         loft(
             skin,
             [
                 (0.151, 0.044, 0.042, 0, x),
-                (0.342, 0.06, 0.062, -0.013, x),
-                (0.465, 0.064, 0.063, 0, x),
+                (0.302, 0.057, 0.059, -0.011, x),
+                (0.347, 0.061, 0.061, -0.012, x),
+                (0.389, 0.06, 0.062, -0.006, x),
+                (0.425, 0.061, 0.065, 0.001, x),
+                (0.446, 0.064, 0.066, 0.003, x),
+                (0.465, 0.065, 0.067, 0.005, x),
+                (0.484, 0.065, 0.065, 0.004, x),
+                (0.507, 0.066, 0.065, 0.002, x),
+                (0.533, 0.07, 0.071, 0, x),
+                (0.57, 0.072, 0.074, 0, x),
             ],
-            14,
+            30,
         )
         loft(
             cream,
@@ -1175,7 +1135,7 @@ def limbs(girl, c):
                 (0.334, 0.067, 0.071, -0.012, x),
                 (0.356, 0.066, 0.069, -0.012, x),
             ],
-            16,
+            32,
         )
         piece("Boot" + name)
         loft(
@@ -1188,9 +1148,9 @@ def limbs(girl, c):
                 (0.203, 0.067, 0.066, -0.005, x),
                 (0.229, 0.069, 0.063, -0.006, x),
             ],
-            16,
+            32,
         )
-        sph(0x8A5032, (x, 0.074, 0.087), (0.08, 0.064, 0.108), 13, 7)
+        sph(0x8A5032, (x, 0.074, 0.087), (0.08, 0.064, 0.108), 24, 14)
         loft(
             ink,
             [
@@ -1248,11 +1208,11 @@ def limbs(girl, c):
                 (1.108, 0.079, 0.084, 0, q),
                 (1.174, 0.077, 0.074, 0, q),
                 (1.219, 0.094, 0.091, 0, q),
-                (1.364, 0.123 if girl else 0.076, 0.119 if girl else 0.078, 0, q),
-                (1.425, 0.079 if girl else 0.045, 0.09 if girl else 0.049, 0, q),
+                (1.364, 0.114 if girl else 0.097, 0.115 if girl else 0.098, 0, q),
+                (1.425, 0.073 if girl else 0.068, 0.08 if girl else 0.075, 0, q),
                 (1.448 if girl else 1.436, 0.011, 0.014, 0, q),
             ],
-            44,
+            56,
             lambda a, v, i: (
                 1 + 0.077 * sin(a * 7 + v) + 0.024 * sin(13 * a - 2 * v),
                 0.012 * cos(4 * a + v) * sin(pi * v),
@@ -1283,15 +1243,20 @@ def limbs(girl, c):
         grid(52, 5, ruffle, True)
         tube(0xDBA04F, [ruffle(i / 52, 1)[0] for i in range(53)], 0.0027, 4)
         piece("Fore" + name)
-        sph(skin, (q, 1.09, 0), (0.058, 0.071, 0.057))
+
         loft(
             skin,
             [
-                (0.819, 0.039, 0.038, 0, q),
+                (0.804, 0.039, 0.038, 0, q),
+                (0.876, 0.043, 0.043, 0, q),
                 (0.943, 0.046, 0.051, 0, q),
-                (1.093, 0.057, 0.058, 0, q),
+                (0.988, 0.051, 0.054, 0, q),
+                (1.035, 0.054, 0.057, 0, q),
+                (1.068, 0.058, 0.059, 0, q),
+                (1.095, 0.058, 0.059, 0, q),
+                (1.137, 0.061, 0.061, 0, q),
             ],
-            14,
+            28,
         )
         loft(tea, [(0.848, 0.046, 0.047, 0, q), (0.888, 0.048, 0.049, 0, q)], 14)
         sph(gold, (q + s * 0.043, 0.87, 0.014), (0.008, 0.013, 0.013), 7, 5)
