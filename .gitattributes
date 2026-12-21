@@ -1,3 +1,0 @@
-dist/three.min.js -diff linguist-vendored
-
-dist/peer.min.js -diff linguist-vendored
