@@ -1,3 +1,4 @@
+import { date, day } from '../shared/core.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -87,9 +88,17 @@ test(
     assert.ok((await call('read', ma)).error)
     a.close()
     c.close()
+    const mq = await join('mq')
+    const due = Date.parse(date(Date.now() + day) + 'T10:00:00+08:00')
+    const task = { to: 'iz', title: '一起收拾材料', due, minutes: 5 }
+    assert.ok((await call('job', iz, task)).error)
+    assert.ok((await call('job', pa, task)).state)
+    assert.equal((await call('desk', mq)).board.jobs.length, 0)
     await call('letter', iz, { to: 'pa', text: '我想去公园' })
     await stop()
     await start()
+    assert.equal((await call('desk', iz)).board.jobs[0].title, task.title)
+    assert.equal((await call('desk', other)).board.jobs.length, 0)
     assert.equal((await call('read', pa)).state.letters[0].text, '我想去公园')
     assert.equal((await call('read', other)).state.letters.length, 0)
   },

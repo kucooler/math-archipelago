@@ -19,6 +19,7 @@ let tab = 'today',
   K,
   parent,
   proposal,
+  inviteKid,
   seen = '',
   until = 0
 const tx = (op, t, v = '', i = '', css = '', id = '') =>
@@ -179,7 +180,9 @@ const chooseTask = (index) => {
         p('麦琪 · ' + t[5]) +
         '</details>'
       : '') +
-    row(tx('play', '去玩' + games[t[2]], t[2], 'Gamepad2', 'gold'), 'spaced')
+    (S.desk
+      ? '<small>关联活动 · ' + games[t[2]] + '</small>'
+      : row(tx('play', '去玩' + games[t[2]], t[2], 'Gamepad2', 'gold'), 'spaced'))
   )
 }
 function today() {
@@ -199,6 +202,7 @@ function today() {
     .sort((a, b) => a.at - b.at)[0]
   const left = Math.max(0, Math.ceil(s.limit + (D.p.extra - D.p.used) / 60))
   return (
+    '<a href="/family" class="btn primary block">打开家庭管家工作台</a>' +
     goalCard() +
     grid(
       intro(
@@ -336,6 +340,10 @@ function grow() {
           field(
             '大人准备做什么',
             input('promise', '例如，周六陪孩子去市场', g?.promise || '', 'text', 'maxlength="80"'),
+          ) +
+          checked('authorize', false, '允许本轮每天给每个孩子发一份可跳过的小任务') +
+          p(
+            '工作日安排在预计较早到家的家长抵达后，周三留白，周六上午、周日下午优先。需要实际确认晚间照看。四周后自动停止。',
           ) +
           p('确认后从今天算起四周，旧方向的待办邀请停止。') +
           tx('goal', '确认方向', g?.id || '', 'Flag', 'primary'),
@@ -484,13 +492,22 @@ function plans() {
           p('默认选下一个双休日的上午。建议一起玩 15 分钟，预留一小时响应。只安排未来两周。') +
             row(
               field(
-                '活动',
+                '邀请谁',
                 sel(
-                  'task',
-                  Object.fromEntries(tasks.map((t, i) => [i, t[0]])),
-                  String(proposal ?? D.ideas[0]?.index ?? 0),
+                  'participants',
+                  { all: '全家', iz: '只邀请伊泽', mq: '只邀请麦琪' },
+                  inviteKid || 'all',
                 ),
-              ) + field('北京时间', input('when', '', nextWeekend(), 'datetime-local')),
+              ) +
+                field(
+                  '活动',
+                  sel(
+                    'task',
+                    Object.fromEntries(tasks.map((t, i) => [i, t[0]])),
+                    String(proposal ?? D.ideas[0]?.index ?? 0),
+                  ),
+                ) +
+                field('北京时间', input('when', '', nextWeekend(), 'datetime-local')),
             ) +
             tx('plan', '发送站内邀请', g.id, 'Send', 'primary'),
           'soft',
@@ -735,7 +752,13 @@ function deviceForm(idx) {
   )
   $('#slot').onchange = (e) => deviceForm(+e.target.value)
 }
+export function panelContent(t) {
+  data()
+  tab = t
+  return { grow, plans, letters, report, devices: deviceTab }[t]()
+}
 export function family(t = 'today') {
+  if (S.desk) return S.desk(t)
   data()
   tab = t
   modal(
@@ -756,6 +779,8 @@ export function family(t = 'today') {
 const value = (id) => $('#' + id).value.trim()
 async function swap(b) {
   if (S.game) S.exit()
+  proposal = undefined
+  inviteKid = undefined
   await api(b)
   close()
   data()
@@ -841,6 +866,7 @@ export async function familyAction(a, el) {
   }
   if (a === 'propose') {
     proposal = +v
+    inviteKid = kids.includes(id) ? id : ''
     return family('plans')
   }
   if (a === 'coach') {
@@ -904,6 +930,7 @@ export async function familyAction(a, el) {
         type: value('goal'),
         promise: value('promise'),
         note: value('goalNote'),
+        auto: $('#authorize').checked,
         last: v,
       })
       break
@@ -926,6 +953,7 @@ export async function familyAction(a, el) {
       b.id = v
       break
     case 'plan':
+      if ($('#participants') && value('participants') !== 'all') b.kid = value('participants')
       Object.assign(b, { index: +value('task'), at: Date.parse(value('when') + ':00+08:00'), goal: v })
       break
     case 'rsvp':
@@ -944,7 +972,11 @@ export async function familyAction(a, el) {
       break
   }
   await api(b)
-  family(tab)
+  if (a === 'plan') {
+    proposal = undefined
+    inviteKid = undefined
+  }
+  await family(a === 'help' ? 'letters' : tab)
   toast(
     ['extend', 'letter', 'help', 'plan'].includes(a)
       ? '已写入家庭信箱，等对方打开应用查看'

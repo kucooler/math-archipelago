@@ -1,0 +1,12 @@
+{
+  "name": "Creekwind Family",
+  "image": "node:24-bookworm",
+  "postCreateCommand": "npm ci && npm run build && npm test",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Creekwind Family",
+      "onAutoForward": "silent"
+    }
+  }
+}

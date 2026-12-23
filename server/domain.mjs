@@ -1,3 +1,4 @@
+import { advance, applyButler, trimButler } from './butler.mjs'
 import { randomUUID } from 'node:crypto'
 import {
   tasks,
@@ -154,6 +155,7 @@ export function perform(f, k, b) {
     now = Date.now()
   resetToday(p)
   prune(f)
+  trimButler(f, now)
   const guard = () => assert(!locked(f, k), '已到家庭约定的休息时间')
   let result = {}
   switch (b.op) {
@@ -261,18 +263,24 @@ export function perform(f, k, b) {
       assert(['long', 'paused'].includes(b.key) && typeof b.value === 'boolean')
       if (b.key === 'long' && kids.includes(k) && b.value) assert(p.parentOk, '请家长先同意跨周分析')
       p[b.key] = b.value
+      trimButler(f, now)
       if (!p.long) prune(f)
       break
     case 'allow':
       assert(parent && kids.includes(b.kid))
       f.people[b.kid].parentOk = !!b.value
       if (!b.value) f.people[b.kid].long = false
+      trimButler(f, now)
       prune(f)
       break
     case 'erase':
       f.events = f.events.filter((e) => e.by !== k || (b.id && e.id !== b.id))
       if (!b.id) {
         p.experience = {}
+        if (f.butler) {
+          f.butler.reflections = f.butler.reflections.filter((v) => v.by !== k)
+          if (f.butler.daily[date()]?.[k]) delete f.butler.daily[date()][k].energy
+        }
         p.map = ''
         if (f.house.photo?.by === k) f.house.photo = null
       }
@@ -296,6 +304,8 @@ export function perform(f, k, b) {
     case 'goal': {
       assert(parent && Object.hasOwn(goals, b.type))
       assert((f.goal?.id || '') === b.last, '目标已变更，请重新确认')
+      const note = short(b.note, 100),
+        promise = short(b.promise, 80)
       for (const t of f.plans)
         if (t.status === 'open') {
           t.status = 'cancel'
@@ -306,8 +316,10 @@ export function perform(f, k, b) {
         id: randomUUID(),
         by: k,
         type: b.type,
-        note: short(b.note, 100),
-        promise: short(b.promise, 80),
+        auto: b.auto === true,
+        autoRev: 0,
+        note,
+        promise,
         start: now,
         end: now + 28 * day,
       }
@@ -326,14 +338,36 @@ export function perform(f, k, b) {
         Number.isFinite(b.at) && b.at >= now - 30000 && b.at <= Math.min(f.goal.end, now + 14 * day),
         '只能约未来两周内、目标到期前的时间',
       )
+      assert(b.kid === undefined || kids.includes(b.kid), '请选择孩子')
+      if (b.kid)
+        assert(
+          !f.people[b.kid].paused && f.people[b.kid].experience[b.index] !== 'later',
+          '孩子已选择暂缓这项邀请',
+        )
       const rsvp = Object.fromEntries(
         ids
-          .filter((v) => v === k || (!f.people[v].paused && f.people[v].experience[b.index] !== 'later'))
+          .filter(
+            (v) =>
+              v === k ||
+              ((!b.kid || b.kid === v) &&
+                !f.people[v].paused &&
+                f.people[v].experience[b.index] !== 'later'),
+          )
           .map((id) => [id, id === k ? 'yes' : 'waiting']),
       )
       assert(
         !f.plans.some((a) => a.status === 'open' && Math.abs(a.at - b.at) < 3600000),
         '和已有家庭约定冲突，请换一个时间',
+      )
+      assert(
+        !f.butler?.jobs.some(
+          (j) =>
+            j.to in rsvp &&
+            ['offered', 'started', 'waiting'].includes(j.state) &&
+            j.due < b.at + 3600000 &&
+            j.due + j.minutes * 60000 > b.at,
+        ),
+        '与已有小任务冲突，请换一个时间',
       )
       f.plans.unshift({
         id: randomUUID(),
@@ -346,7 +380,7 @@ export function perform(f, k, b) {
         rsvp,
         public: false,
       })
-      audit(f, '发起家庭邀请 · ' + tasks[b.index][0])
+      audit(f, b.kid ? '发起一对一陪伴邀请' : '发起家庭邀请 · ' + tasks[b.index][0])
       break
     }
     case 'rsvp': {
@@ -372,7 +406,7 @@ export function perform(f, k, b) {
         Object.values(a.rsvp).filter((v) => ['yes', 'share'].includes(v)).length >= 2
       )
         f.house.stars += 3
-      audit(f, '更新活动 · ' + tasks[a.index][0])
+      audit(f, Object.keys(a.rsvp).length < 4 ? '更新了陪伴约定' : '更新活动 · ' + tasks[a.index][0])
       break
     }
     case 'letter':
@@ -438,7 +472,16 @@ export function perform(f, k, b) {
       break
     case 'care':
       assert(parent && adult(b.duty))
-      f.care = { day: date(), by: k, duty: b.duty, seen: !!b.seen, at: now }
+      assert(!f.care?.seen || b.seen, '请在管家页更正接手状态')
+      f.care = {
+        day: date(),
+        by: k,
+        duty: b.duty,
+        seen: !!b.seen,
+        at: now,
+        rev: (f.care?.rev || 0) + 1,
+        onsite: !!f.care?.onsite,
+      }
       audit(f, b.seen ? '家长确认实际接手' : '更新今日联络安排')
       break
     case 'schedule': {
@@ -481,8 +524,9 @@ export function perform(f, k, b) {
       guard()
       break
     default:
-      throw Error('不支持的操作')
+      applyButler(f, k, b, record, audit, now)
   }
+  if (f.butler || f.goal?.auto) advance(f, now)
   f.version++
   return result
 }

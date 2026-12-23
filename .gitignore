@@ -5,3 +5,7 @@ dist/
 *.log
 .DS_Store
 __pycache__/
+*.sqlite
+*.sqlite-*
+*.env
+.ruff_cache/

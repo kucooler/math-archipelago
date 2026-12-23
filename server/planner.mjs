@@ -4,9 +4,18 @@ export function suggest(f, who, now = Date.now()) {
   if (!goal || goal.end <= now) return []
   const allowed = kids.filter((k) => who === k || adult(who))
   const recent = f.events.filter(
-    (x) => allowed.includes(x.by) && x.at >= now - 28 * day && x.goal === goal.id,
+    (x) =>
+      allowed.includes(x.by) &&
+      x.at >= now - (f.people[x.by]?.long ? 28 : 7) * day &&
+      x.goal === goal.id,
   )
-  const plans = f.plans.filter((p) => p.goal === goal.id)
+  const plans = f.plans.filter(
+    (p) =>
+      p.goal === goal.id &&
+      (p.owner === who || who in p.rsvp) &&
+      p.status !== 'cancel' &&
+      now - p.at < (f.people[who].long ? 28 : 7) * day,
+  )
   return tasks
     .map(([name, field, game, match], index) => {
       const relevant = match.includes(goal.type),
@@ -69,9 +78,10 @@ export function review(f, k, now = Date.now()) {
     new Set(independent.map((e) => date(e.at))).size >= 2
   )
     next = '两个不同场景、不同日期都有本人独立完成的反馈。可少给一次开场提示，保留求助。'
-  if (notes[0]?.detail === '想休息') next = '本人想休息，暂停普通邀请。下次由本人选择何时恢复。'
+  if (p.paused) next = '本人想休息，暂停普通邀请。下次由本人选择何时恢复。'
   const missed = f.plans.filter(
-    (pl) => pl.owner && pl.status === 'missed' && pl.end >= now - 7 * day,
+    (pl) =>
+      pl.owner && (pl.owner === k || k in pl.rsvp) && pl.status === 'missed' && pl.end >= now - 7 * day,
   ).length
   if (missed) next += ' 大人有未赴约的记录，请先协调家长时间。'
   const weeks = Array.from({ length: p.long ? 12 : 1 }, (_, i) => {

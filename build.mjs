@@ -3,7 +3,7 @@ import { cp, mkdir } from 'node:fs/promises'
 await mkdir('dist', { recursive: true })
 await cp('public', 'dist', { recursive: true })
 await build({
-  entryPoints: ['app/main.js'],
+  entryPoints: ['app/main.js', 'app/butler.js'],
   outdir: 'dist',
   external: ['/assets/*'],
   format: 'esm',

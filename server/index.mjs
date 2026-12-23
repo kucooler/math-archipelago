@@ -15,6 +15,7 @@ import {
   canEnter,
   resetToday,
 } from './domain.mjs'
+import { advance, desk, trimButler } from './butler.mjs'
 import { prune } from './planner.mjs'
 
 process.umask(0o077)
@@ -185,6 +186,16 @@ async function command(b, key) {
     check(adult(k) && !f.demo && f.goal?.end > Date.now() && detail(id, k).smart && b.consent === true)
     return draftAdvice(process.env, f.goal.type, view(f, k).ideas)
   }
+  if (b.op === 'desk') {
+    const now = Date.now()
+    trimButler(f, now)
+    if (advance(f, now)) {
+      f.version++
+      persist(id)
+      changed(id)
+    }
+    return { state: detail(id, k), board: desk(f, k, now) }
+  }
   if (b.op === 'read') return { state: detail(id, k) }
   const result = perform(f, k, b)
   persist(id)
@@ -239,7 +250,12 @@ const server = createServer(async (req, res) => {
     }
     return
   }
-  const file = path === '/' ? 'index.html' : path.slice(1)
+  const file =
+    path === '/'
+      ? 'index.html'
+      : path === '/family' || path === '/family/'
+        ? 'family.html'
+        : path.slice(1)
   if (/^(assets\/)?[a-zA-Z0-9_.-]+$/.test(file) && Object.hasOwn(mimes, file.split('.').at(-1))) {
     try {
       const compressed = file.endsWith('.glb') && /\bgzip\b/.test(req.headers['accept-encoding'] || '')
@@ -371,6 +387,16 @@ setInterval(() => {
     for (const t of f.alerts) if (t.status === 'waiting' && t.due <= Date.now()) void dispatch(id, f, t)
 }, 5000)
 setInterval(() => {
+  const now = Date.now()
+  for (const [id, f] of families) {
+    if (!f.butler && !f.goal?.auto) continue
+    trimButler(f, now)
+    if (advance(f, now)) {
+      f.version++
+      persist(id)
+      changed(id)
+    }
+  }
   limits.clear()
   db.prepare('delete from sensors where expires<?').run(Date.now())
   db.prepare('delete from keys where expires<?').run(Date.now())

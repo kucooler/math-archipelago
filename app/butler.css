@@ -1,0 +1,629 @@
+#desk {
+  --leaf: #146554;
+  --muted: #60746e;
+  --line: #dee6df;
+  height: 100%;
+  overflow: auto;
+  background: #f5f6f1;
+  color: #213f37;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+#desk header {
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  border-bottom: 1px solid var(--line);
+}
+.bar,
+.quick,
+.cap,
+.reach,
+.sectionTitle,
+.promptBox,
+.child,
+.identity,
+.logo {
+  display: flex;
+  align-items: center;
+}
+.bar {
+  max-width: 1330px;
+  padding: 14px 28px;
+  gap: 20px;
+  justify-content: space-between;
+  margin: auto;
+}
+.logo {
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  font-weight: 800;
+  color: #125848;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.logo i {
+  background: var(--leaf);
+  border-radius: 14px 14px 14px 4px;
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  color: white;
+  position: relative;
+}
+.logo i::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f4b448;
+  right: -2px;
+  top: -2px;
+  border: 2px solid white;
+}
+#desk nav {
+  display: flex;
+  position: relative;
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 2px;
+}
+#desk nav::-webkit-scrollbar {
+  display: none;
+}
+#desk .btn {
+  border-radius: 11px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  text-decoration: none;
+  max-width: 100%;
+}
+#desk nav .btn,
+#desk .btn.link {
+  flex-shrink: 0;
+  background: none;
+  border: 0;
+  color: #536c64;
+  padding: 10px 11px;
+}
+#desk nav .btn.selected {
+  color: #125c48;
+  background: #e3f2e9;
+}
+#desk .btn.link {
+  color: #20725d;
+  padding: 6px 0;
+  font-size: 14px;
+}
+#desk .btn.link svg {
+  order: 2;
+  width: 15px;
+}
+.quick {
+  gap: 18px;
+}
+.identity {
+  gap: 9px;
+  white-space: nowrap;
+  font-size: 14px;
+  text-align: left;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.identity small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+}
+.ring {
+  position: relative;
+  color: #47655d;
+  width: 38px;
+  height: 38px;
+  background: #f3f6f3;
+  border-radius: 50%;
+}
+.ring b {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  background: #c14d30;
+  color: white;
+  border-radius: 12px;
+  border: 1px solid white;
+}
+.portrait {
+  display: inline-flex;
+  vertical-align: middle;
+}
+#desk .face {
+  width: 50px;
+  box-shadow: none;
+}
+#desk .identity .face {
+  width: 37px;
+  background-color: #faebca;
+}
+#desk .wrap {
+  max-width: 1220px;
+  margin: auto;
+  padding: 26px 28px 34px;
+  overflow: visible;
+}
+.welcome {
+  display: flex;
+  align-items: center;
+  padding: 30px 38px;
+  min-height: 249px;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #fcf1d8 30%, #fcf1d8f2 38%, #fcf1d800 64%),
+    url('/assets/hills.webp') right 56%/67% auto no-repeat,
+    #fcf1d8;
+}
+.welcome > div {
+  max-width: 43%;
+}
+.dateline {
+  font-size: 14px;
+  color: #876532;
+  font-weight: 650;
+}
+#desk h1 {
+  margin: 7px 0 6px;
+  line-height: 1.35;
+  font-size: 34px;
+  letter-spacing: 0.035em;
+}
+#desk .welcome p {
+  font-size: 15px;
+  color: #445d51;
+  max-width: 390px;
+  margin: 0 0 19px;
+  min-height: 3.2em;
+}
+#desk .btn.glass {
+  border-color: #fff9;
+  background: #fffcf5eb;
+}
+.promptBox {
+  padding: 10px 20px;
+  border-radius: 14px;
+  gap: 14px;
+  margin-top: 18px;
+  background: #fff5df;
+  color: #865d23;
+  border: 1px solid #efddbf;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#desk .promptBox strong {
+  color: inherit;
+  flex: 1;
+  min-width: 145px;
+}
+.promptBox.hot,
+.syncFailure {
+  background: #ffede7;
+  color: #903719;
+  border-color: #f4d2be;
+}
+.syncFailure {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 12px;
+  text-align: center;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+#desk .card {
+  padding: 21px 24px;
+  background: white;
+  border-radius: 19px;
+  box-shadow: 0 3px 7px #22463803;
+}
+#desk .card + .card {
+  margin-top: 17px;
+}
+#desk .grid > .card {
+  margin: 0;
+}
+.cap,
+.sectionTitle {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+#desk .cap h3,
+.child .cap,
+.sectionTitle h1 {
+  margin: 0;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.days button {
+  border-radius: 13px;
+  background: #f5f7f4;
+  flex-direction: column;
+  padding: 9px 0 6px;
+  gap: 1px;
+  font-size: 13px;
+  color: #586d66;
+}
+.days b {
+  font-size: 19px;
+  color: #28463b;
+}
+.days i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin-top: 2px;
+}
+.days .planned {
+  background: #e8a339;
+}
+.days [aria-pressed='true'] {
+  background: #176957;
+  color: white;
+}
+.days [aria-pressed='true'] b {
+  color: white;
+}
+.schedule {
+  margin: 23px 0 0;
+}
+.moment {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  position: relative;
+}
+.moment time {
+  padding-top: 6px;
+  min-width: 45px;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 650;
+}
+.track {
+  border-radius: 50%;
+  background: #eaf5ed;
+  color: var(--leaf);
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.track.job {
+  background: #f4edff;
+  color: #7458a7;
+}
+.track.care {
+  background: #fff1de;
+  color: #9d672d;
+}
+.moment:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 38px;
+  bottom: 4px;
+  border-left: 1px solid #d9e4db;
+  left: 75px;
+}
+.details {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0 19px;
+}
+.details .tag {
+  margin-left: 4px;
+}
+#desk .details p {
+  margin: 5px 0;
+}
+#desk .details small {
+  display: block;
+  color: #945433;
+}
+#desk .details .row {
+  margin-top: 10px;
+}
+#desk .details .btn {
+  font-size: 13px;
+  padding: 7px 12px;
+}
+#desk .details .tag:not(.ok),
+.tag.plain {
+  color: #597064;
+  background: #f0f3ef;
+  font-weight: 500;
+}
+.child,
+.reach {
+  gap: 15px;
+  padding: 6px 0;
+}
+.child + .child,
+.reach + .reach {
+  border-top: 1px solid #eef0eb;
+  padding-top: 17px;
+  margin-top: 11px;
+}
+.child > div,
+.reach > div {
+  flex: 1;
+}
+.child small {
+  font-size: 13px;
+}
+.meter {
+  height: 6px;
+  border-radius: 4px;
+  background: #eef1e9;
+  margin: 9px 0 3px;
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: #55a98e;
+}
+#desk .mint {
+  background: #e1f2e7;
+  border-color: #d7e9db;
+}
+#desk .mint p {
+  color: #385e50;
+  margin: 4px 0;
+}
+#desk .soft {
+  background: #fffaed;
+  border-color: #e8dfcd;
+}
+#desk .mint small {
+  display: block;
+  margin-bottom: 8px;
+}
+#desk .sectionTitle h1 {
+  font-size: 27px;
+}
+.choice {
+  background: #f5f8f3;
+  border-radius: 14px;
+  padding: 17px;
+}
+#desk .choice h3 {
+  margin: 8px 0;
+  font-size: 16px;
+}
+#desk summary {
+  cursor: pointer;
+  color: var(--leaf);
+  font-size: 14px;
+}
+#desk details {
+  margin: 10px 0 16px;
+}
+#desk .card > .row + .row,
+#desk .card > .row + p {
+  margin-top: 12px;
+}
+#desk footer {
+  position: static;
+  inset: auto;
+  text-shadow: none;
+  padding: 20px 0 0;
+  margin: 26px 0 0;
+  border-top: 1px solid #dbe1db;
+  font-size: 14px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#desk footer a,
+#desk footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  color: #26705c;
+  padding: 0;
+  font-size: 14px;
+  text-decoration: none;
+  text-shadow: none;
+}
+.boot {
+  padding: 20vh 24px;
+  text-align: center;
+}
+#answer .card {
+  margin-top: 15px;
+}
+@media (hover: hover) {
+  #desk nav .btn:hover,
+  .days button[aria-pressed='false']:hover {
+    background: #eef4ed;
+  }
+  #desk .btn.link:hover {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 1200px) {
+  #desk nav svg {
+    display: none;
+  }
+  .bar {
+    padding: 12px 22px;
+    gap: 12px;
+  }
+}
+@media (max-width: 1020px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 11px 21px 6px;
+  }
+  #desk nav {
+    order: 3;
+    width: 100%;
+    justify-content: safe center;
+  }
+  #desk .wrap {
+    padding: 19px;
+  }
+  #desk .card {
+    padding: 18px;
+  }
+  .welcome {
+    padding: 24px;
+    min-height: 232px;
+    background-size:
+      auto,
+      auto 155%,
+      auto;
+  }
+  .welcome > div {
+    max-width: 52%;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+    gap: 15px;
+  }
+  .days {
+    gap: 5px;
+  }
+  .days button {
+    border-radius: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .columns {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 16px;
+  }
+  #desk .wrap {
+    padding: 14px;
+  }
+  #desk .card {
+    padding: 16px;
+  }
+  .bar {
+    padding: 10px 14px 5px;
+  }
+  .welcome {
+    background-position:
+      center,
+      66% 58%,
+      center;
+    background-size: auto, cover, auto;
+    padding: 22px;
+    min-height: 229px;
+  }
+  #desk h1 {
+    font-size: 27px;
+  }
+  .moment {
+    gap: 8px;
+  }
+  .moment:not(:last-child)::before {
+    left: 70px;
+  }
+  .reach {
+    flex-wrap: wrap;
+  }
+  .reach .btn {
+    font-size: 13px;
+  }
+  #desk footer small {
+    order: 3;
+    width: 100%;
+  }
+}
+@media (max-width: 610px) {
+  .welcome {
+    background:
+      linear-gradient(90deg, #fcf1d8f7 0%, #fcf1d8ed 22%, #fcf1d855 81%, transparent),
+      linear-gradient(0deg, #fcf1d8bd, transparent 45%),
+      url('/assets/hills.webp') 26% 55% / cover;
+    padding: 20px 16px;
+  }
+  .welcome > div {
+    max-width: 100%;
+  }
+  #desk .welcome p {
+    max-width: 73%;
+    color: #274b3b;
+    font-size: 14px;
+    margin-bottom: 15px;
+    text-shadow: 0 1px 3px #fff;
+  }
+  #desk .welcome .btn {
+    font-size: 13px;
+    padding: 9px 10px;
+  }
+  .promptBox {
+    padding: 10px 14px;
+    gap: 9px;
+  }
+  .promptBox > svg {
+    display: none;
+  }
+  .logo {
+    font-size: 17px;
+  }
+  .dateline {
+    font-size: 12px;
+  }
+  .quick {
+    gap: 12px;
+  }
+  .days b {
+    font-size: 16px;
+  }
+  .days button {
+    font-size: 12px;
+  }
+  #desk .sectionTitle h1 {
+    font-size: 23px;
+  }
+  #desk .row > label {
+    min-width: 130px;
+  }
+  #desk .row .btn {
+    padding: 9px;
+    font-size: 13px;
+  }
+  #desk .details b {
+    display: block;
+    font-size: 15px;
+  }
+  .details .tag {
+    margin: 2px 0;
+  }
+  #desk .details p {
+    font-size: 13px;
+  }
+  #desk .cap {
+    gap: 5px;
+  }
+}
